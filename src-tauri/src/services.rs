@@ -2820,7 +2820,6 @@ fn update_dock_interaction(
             .unwrap_or(1.0);
         crate::desktop_corner::track_hot_corner(
             corner_mode,
-            (cursor.x, cursor.y),
             pos,
             (size.0 as i32, size.1 as i32),
             mon_scale,

@@ -314,6 +314,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.music.artAlt` | Art |
 | `notch.music.volume` | Volume |
 | `notch.music.audioOutput` | Audio Output |
+| `notch.music.nowPlaying` | Now playing: |
 
 ## Notch → Audio Output
 

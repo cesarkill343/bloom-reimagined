@@ -59,12 +59,7 @@ img {
 	box-sizing: border-box;
 	/* No overflow:hidden — pseudo-elements for concave corners extend outside the box */
 
-	font-family:
-		"Inter",
-		-apple-system,
-		BlinkMacSystemFont,
-		"Segoe UI",
-		sans-serif;
+	font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
 	transition: --notch-bg 0.3s ease;
 }
@@ -175,6 +170,13 @@ img {
 
 .marquee-content .artist {
 	opacity: 0.6;
+}
+
+.time-center.has-song {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	justify-content: center;
 }
 
 .time-center {
@@ -2617,24 +2619,38 @@ img {
 	opacity: 0.6;
 }
 
-/* Opens the audio output picker from the Command Center volume row. */
-.cc-audio-output-btn {
+/* Collapsed music pill: the song in place of the clock. */
+.now-playing-text {
+	flex: 1;
+	min-width: 0;
 	display: flex;
-	align-items: center;
+	align-items: baseline;
 	justify-content: center;
-	margin-left: auto;
-	padding: 2px;
-	border: none;
-	border-radius: 6px;
-	background: transparent;
-	color: inherit;
-	cursor: pointer;
+	gap: 5px;
+	padding: 0 6px;
+	overflow: hidden;
+	white-space: nowrap;
+	font-size: 12px;
+	color: var(--bloom-text, white);
 }
 
-.cc-audio-output-btn:hover {
-	background: rgba(255, 255, 255, 0.1);
+.now-playing-label {
+	flex-shrink: 0;
+	font-weight: 600;
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.65));
 }
 
-.light-mode .cc-audio-output-btn:hover {
-	background: rgba(0, 0, 0, 0.08);
+.now-playing-title {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-weight: 600;
+}
+
+.now-playing-artist {
+	flex-shrink: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	opacity: 0.6;
 }

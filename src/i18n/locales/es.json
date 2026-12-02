@@ -239,7 +239,8 @@
 		"music": {
 			"artAlt": "Portada",
 			"volume": "Volumen",
-			"audioOutput": "Salida de audio"
+			"audioOutput": "Salida de audio",
+			"nowPlaying": "Ahora suena:"
 		},
 		"audioOutput": {
 			"title": "Salida de audio",

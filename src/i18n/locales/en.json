@@ -240,7 +240,8 @@
 		"music": {
 			"artAlt": "Art",
 			"volume": "Volume",
-			"audioOutput": "Audio Output"
+			"audioOutput": "Audio Output",
+			"nowPlaying": "Now playing:"
 		},
 		"audioOutput": {
 			"title": "Audio output",

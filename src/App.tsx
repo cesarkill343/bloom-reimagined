@@ -45,6 +45,8 @@ import { ConnectedDevicesPanel } from "./components/ConnectedDevicesPanel";
 import { Calendar, calendarRows } from "./components/Calendar";
 import { useConnectedDevices } from "./hooks/useConnectedDevices";
 import { AudioOutputPanel } from "./components/AudioOutputPanel";
+import { AudioOutputPill } from "./components/AudioOutputPill";
+import { isNotchHidden } from "./notchVisibility";
 import { isWiredAudio, usbArtFor, usbDisplayName, type UsbIdentity } from "./devices/usbArtFor";
 import type { DeviceArtKey } from "./devices/art";
 import {
@@ -91,6 +93,8 @@ const asNotchPanel = (value: unknown): NotchPanel | null =>
 // The Connected devices panel grows with its list between these heights;
 // the maximum is the size the panel had before it grew to fit.
 const COMMAND_CENTER_WIDTH = 375;
+// The collapsed music pill while it names the song; long titles end in "…".
+const SONG_PILL_WIDTH = 300;
 const DEVICES_MIN_HEIGHT = 150;
 const DEVICES_MAX_HEIGHT = 300;
 
@@ -176,27 +180,6 @@ const playTimerChime = () => {
 };
 
 // Simple SVG icons
-function WifiIcon({ enabled, connected }: { enabled: boolean; connected: boolean }) {
-	return (
-		<svg
-			width="18"
-			height="18"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
-			opacity={!enabled ? 0.4 : connected ? 1 : 0.7}
-		>
-			<path d="M5 12.55a11 11 0 0 1 14.08 0" />
-			<path d="M1.42 9a16 16 0 0 1 21.16 0" />
-			<path d="M8.53 16.11a6 6 0 0 1 6.95 0" />
-			<line x1="12" y1="20" x2="12.01" y2="20" />
-		</svg>
-	);
-}
-
 function TrayIcon() {
 	return (
 		<svg
@@ -728,7 +711,6 @@ function App() {
 	// default on startup.
 	const [wifiStatus, setWifiStatus] = useState<WifiStatus | null>(null);
 	const wifiEnabled = wifiStatus?.enabled ?? false;
-	const wifiConnected = wifiStatus?.connected ?? false;
 	const [bluetoothEnabled, setBluetoothEnabled] = useState(true);
 	// Names of connected Bluetooth devices, for the controls tile.
 	const [btConnectedNames, setBtConnectedNames] = useState<string[]>([]);
@@ -848,13 +830,26 @@ function App() {
 	const [bloomMode, setBloomMode] = useState<BloomMode>("status");
 	const agentAlerts = useAgentAlerts(
 		windowLabel === "main",
-		!isReady || !isVisible || startupAnimating || isOpen || announcementOpen || deviceAlertOnScreen || bloomMode === "shelf"
+		!isReady ||
+			!isVisible ||
+			startupAnimating ||
+			isOpen ||
+			announcementOpen ||
+			deviceAlertOnScreen ||
+			bloomMode === "shelf"
 	);
 	const agentAlert = agentAlerts.active;
 	const [agentActivityFitWidth, setAgentActivityFitWidth] = useState(264);
 	const [agentAlertOnScreen, setAgentAlertOnScreen] = useState(false);
 	const agentAlertRef = useRef(agentAlert);
 	agentAlertRef.current = agentAlert;
+	// In peek mode agent alerts wait for the pointer, except a question the
+	// agent is blocked on: that one shows itself briefly so it isn't missed.
+	const agentAttentionKey =
+		agentAlert?.kind === "attention" ? `${agentAlert.session}:${agentAlert.received}` : null;
+	useEffect(() => {
+		if (agentAttentionKey && notchMode === "peek") triggerEventPeek(4000);
+	}, [agentAttentionKey, notchMode, triggerEventPeek]);
 	useLayoutEffect(() => {
 		if (agentAlert) setAgentAlertOnScreen(true);
 	}, [agentAlert]);
@@ -920,14 +915,15 @@ function App() {
 
 	const isAnyInteraction = isHovered || isNotchHovered || isEdgeHovered;
 	const onboardingReveal = useOnboardingReveal("island");
-	const isHidden =
-		!onboardingReveal &&
-		!startupAnimating &&
-		!agentAlert &&
-		!agentAlertOnScreen &&
-		!deviceAlertOnScreen &&
-		((notchMode === "smart" && isOverlapped && interactionState === "none") ||
-			(notchMode === "peek" && interactionState === "none" && !eventPeek));
+	const isHidden = isNotchHidden({
+		revealing: onboardingReveal || startupAnimating,
+		agentAlertShowing: !!agentAlert || agentAlertOnScreen,
+		deviceAlertOnScreen,
+		notchMode,
+		isOverlapped,
+		interacting: interactionState !== "none",
+		eventPeek
+	});
 
 	useEffect(() => {
 		if (isAnyInteraction) {
@@ -958,7 +954,12 @@ function App() {
 		const updateRect = () => {
 			if (bloomRef.current && windowLabel === "main") {
 				// Activity bubbles sit beside the pill and must stay clickable too.
-				const rects = [bloomRef.current, musicBubbleRef.current, shelfBubbleRef.current, agentBubbleRef.current]
+				const rects = [
+					bloomRef.current,
+					musicBubbleRef.current,
+					shelfBubbleRef.current,
+					agentBubbleRef.current
+				]
 					.filter((el): el is NonNullable<typeof el> => el !== null)
 					.map((el) => el.getBoundingClientRect());
 				const left = Math.min(...rects.map((r) => r.left));
@@ -2246,6 +2247,14 @@ function App() {
 	// In peek mode, briefly show the notch when a new track starts or playback
 	// resumes. The notch itself never switches views for media; the collapsed
 	// pill follows the live-activity rule below.
+	const [nowPlayingFlash, setNowPlayingFlash] = useState(false);
+	const nowPlayingTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	useEffect(
+		() => () => {
+			if (nowPlayingTimerRef.current) clearTimeout(nowPlayingTimerRef.current);
+		},
+		[]
+	);
 	useEffect(() => {
 		const isNewTrackWhilePlaying = mediaInfo.title !== lastTrackRef.current && isPlaying;
 		const justStartedPlaying = isPlaying && !lastPlayingRef.current;
@@ -2253,6 +2262,13 @@ function App() {
 		// Peek notch on media events (play start or track change)
 		if (notchMode === "peek" && (isNewTrackWhilePlaying || justStartedPlaying)) {
 			triggerEventPeek(3000);
+		}
+
+		// The pill says "Now playing:" for as long as that peek lasts.
+		if (isNewTrackWhilePlaying && mediaInfo.title) {
+			setNowPlayingFlash(true);
+			if (nowPlayingTimerRef.current) clearTimeout(nowPlayingTimerRef.current);
+			nowPlayingTimerRef.current = setTimeout(() => setNowPlayingFlash(false), 3000);
 		}
 
 		lastTrackRef.current = mediaInfo.title;
@@ -2891,14 +2907,6 @@ function App() {
 	}, []);
 
 	// Battery Saver - opens settings (no public API to toggle without admin)
-	const openBatterySaverSettings = useCallback(async () => {
-		try {
-			await invoke("open_battery_saver_settings");
-		} catch (e) {
-			console.error("Failed to open Battery Saver settings:", e);
-		}
-	}, []);
-
 	// Brightness change with throttling
 	const sendBrightness = useTrailingThrottle((newVal: number) => {
 		invoke("set_brightness", { brightness: newVal }).catch(() => {});
@@ -2935,44 +2943,6 @@ function App() {
 	}, []);
 
 	// Right-click opens the tile's own view, the same as its › button.
-	const handleWifiRightClick = useCallback((e: React.MouseEvent) => {
-		e.preventDefault();
-		e.stopPropagation();
-		setBloomMode("wifi");
-	}, []);
-
-	const toggleDockModeSetting = useCallback(
-		async (e: React.MouseEvent) => {
-			e.stopPropagation();
-			const nextMode = dockMode === "fixed" ? "smart" : dockMode === "smart" ? "peek" : "fixed";
-			setDockMode(nextMode);
-			localStorage.setItem("bloom-dock-mode", nextMode);
-			invoke("save_setting", { key: "bloom-dock-mode", value: nextMode }).catch(console.error);
-			try {
-				await invoke("change_dock_mode", { mode: nextMode });
-			} catch (err) {
-				console.error("Failed to change dock mode:", err);
-			}
-		},
-		[dockMode]
-	);
-
-	const toggleNotchModeSetting = useCallback(
-		async (e: React.MouseEvent) => {
-			e.stopPropagation();
-			const nextMode = notchMode === "fixed" ? "smart" : notchMode === "smart" ? "peek" : "fixed";
-			setNotchMode(nextMode);
-			localStorage.setItem("bloom-notch-mode", nextMode);
-			invoke("save_setting", { key: "bloom-notch-mode", value: nextMode }).catch(console.error);
-			try {
-				await invoke("change_notch_mode", { mode: nextMode });
-			} catch (err) {
-				console.error("Failed to change notch mode:", err);
-			}
-		},
-		[notchMode]
-	);
-
 	const handleBluetoothRightClick = useCallback((e: React.MouseEvent) => {
 		e.preventDefault();
 		e.stopPropagation();
@@ -3135,6 +3105,8 @@ function App() {
 
 	// Music mode shows any time we have media info (playing or paused) and music mode setting is enabled
 	const isMusicMode = mediaInfo.has_media && bloomMode === "music" && settingsMusicModeEnabled;
+	// The collapsed music activity names the song, in place of the clock.
+	const showSongPill = isMusicMode && !isOpen && !!mediaInfo.title;
 	// A media session remains reachable on hover after its activity fades, or
 	// whenever the compact music display is disabled.
 	const showMusicOnStatusHover =
@@ -3151,7 +3123,8 @@ function App() {
 
 	// Calculate width dynamically based on enabled features
 	const getDynamicWidth = () => {
-		if (agentAlert || (agentAlertOnScreen && !isOpen && !deviceAlertOnScreen)) return agentActivityFitWidth + 24;
+		if (agentAlert || (agentAlertOnScreen && !isOpen && !deviceAlertOnScreen))
+			return agentActivityFitWidth + 24;
 		if (bloomMode === "announcement" && announcement && !announcementDismissed) return 380;
 		if (bloomMode === "device" && deviceAlert) return 330;
 		if (isCalendarMode) return 480;
@@ -3168,6 +3141,8 @@ function App() {
 		}
 		if (isMusicMode && isOpen) return mediaLayout === "compact" ? 300 : 340;
 		if ((showPowerPulse || showLowBatteryPulse || showUpdatePulse) && !isHovered) return 200;
+
+		if (showSongPill) return SONG_PILL_WIDTH;
 
 		let w = 140 - clock24hTrim;
 		if (isMusicMode) {
@@ -3394,7 +3369,10 @@ function App() {
 									borderRadius: "inherit"
 								}}
 							>
-								<AudioOutputPanel open={audioPickerOpen} onClose={() => setAudioPickerOpen(false)} />
+								<AudioOutputPanel
+									open={audioPickerOpen}
+									onClose={() => setAudioPickerOpen(false)}
+								/>
 								{/* Faster Waiting Transition Area */}
 								<AnimatePresence mode="wait">
 									{isOpen && isMusicMode && !isCalendarMode ? (
@@ -3680,7 +3658,9 @@ function App() {
 												}
 											>
 												<AnimatePresence mode="wait">
-													{!agentAlert && !agentAlertOnScreen && (showPowerPulse || showLowBatteryPulse || showUpdatePulse) &&
+													{!agentAlert &&
+													!agentAlertOnScreen &&
+													(showPowerPulse || showLowBatteryPulse || showUpdatePulse) &&
 													!isHovered ? (
 														showUpdatePulse ? (
 															<motion.div
@@ -3763,7 +3743,10 @@ function App() {
 															</div>
 
 															{/* Center - Time (always visible) */}
-															<div className="time-center" ref={timeCenterRef}>
+															<div
+																className={`time-center ${showSongPill ? "has-song" : ""}`}
+																ref={timeCenterRef}
+															>
 																<AnimatePresence>
 																	{showPanelArrows && (
 																		<motion.button
@@ -3784,7 +3767,30 @@ function App() {
 																		</motion.button>
 																	)}
 																</AnimatePresence>
-																<div className="time-flip-container" onClick={toggleCalendarMode}>
+																{showSongPill && (
+																	<div
+																		className="now-playing-text"
+																		title={`${mediaInfo.title} — ${mediaInfo.artist}`}
+																	>
+																		{nowPlayingFlash && (
+																			<span className="now-playing-label">
+																				{t("notch.music.nowPlaying")}
+																			</span>
+																		)}
+																		<span className="now-playing-title">{mediaInfo.title}</span>
+																		{!nowPlayingFlash && mediaInfo.artist && (
+																			<span className="now-playing-artist">
+																				{" "}
+																				— {mediaInfo.artist}
+																			</span>
+																		)}
+																	</div>
+																)}
+																<div
+																	className="time-flip-container"
+																	onClick={toggleCalendarMode}
+																	style={showSongPill ? { display: "none" } : undefined}
+																>
 																	<AnimatePresence initial={false}>
 																		{timerSeconds > 0 || isTimerFinished ? (
 																			<motion.span
@@ -4012,70 +4018,8 @@ function App() {
 										>
 											{/* Pills Grid */}
 											<div className="cc-pills-grid">
-												{/* Wi-Fi Pill */}
-												<div
-													className={`cc-pill-tile ${wifiEnabled ? "active" : ""}`}
-													onClick={(e) => {
-														e.stopPropagation();
-														toggleWifi();
-													}}
-													onContextMenu={handleWifiRightClick}
-													title={t("ui.app.leftClickToToggleRightClickForNetworks")}
-												>
-													<div className="cc-pill-icon-wrapper">
-														<WifiIcon enabled={wifiEnabled} connected={wifiConnected} />
-													</div>
-													<div className="cc-pill-info">
-														<span className="cc-pill-title">Wi-Fi</span>
-														<span className="cc-pill-status">
-															{wifiStatus === null
-																? "…"
-																: !wifiEnabled
-																	? t("notch.commandCenter.off")
-																	: wifiConnected
-																		? (wifiStatus?.ssid ?? t("notch.commandCenter.connected"))
-																		: t("notch.commandCenter.notConnected")}
-														</span>
-													</div>
-													<button
-														className="cc-pill-more"
-														aria-label={t("ui.app.wiFiNetworks")}
-														title={t("ui.app.wiFiNetworks")}
-														onClick={(e) => {
-															e.stopPropagation();
-															setBloomMode("wifi");
-														}}
-													>
-														<ChevronRight />
-													</button>
-												</div>
-
-												{/* Dock Mode Pill */}
-												<div
-													className={`cc-pill-tile ${dockMode === "fixed" ? "active" : ""}`}
-													onClick={toggleDockModeSetting}
-													title={t("notch.commandCenter.cycleDockMode", {
-														fixed: t("common.behavior.fixed"),
-														smart: t("common.behavior.smart"),
-														peek: t("common.behavior.peek")
-													})}
-												>
-													<div className="cc-pill-icon-wrapper">
-														<DockIcon />
-													</div>
-													<div className="cc-pill-info">
-														<span className="cc-pill-title">
-															{t("notch.commandCenter.dockMode")}
-														</span>
-														<span className="cc-pill-status">
-															{dockMode === "fixed"
-																? t("common.behavior.fixed")
-																: dockMode === "smart"
-																	? t("common.behavior.smart")
-																	: t("common.behavior.peek")}
-														</span>
-													</div>
-												</div>
+												{/* Audio Output Pill */}
+												<AudioOutputPill onOpen={() => setAudioPickerOpen((v) => !v)} />
 
 												{/* Bluetooth Pill */}
 												<div
@@ -4114,33 +4058,6 @@ function App() {
 														<ChevronRight />
 													</button>
 												</div>
-
-												{/* Notch Mode Pill */}
-												<div
-													className={`cc-pill-tile ${notchMode === "fixed" ? "active" : ""}`}
-													onClick={toggleNotchModeSetting}
-													title={t("notch.commandCenter.cycleNotchMode", {
-														fixed: t("common.behavior.fixed"),
-														smart: t("common.behavior.smart"),
-														peek: t("common.behavior.peek")
-													})}
-												>
-													<div className="cc-pill-icon-wrapper">
-														<NotchIcon />
-													</div>
-													<div className="cc-pill-info">
-														<span className="cc-pill-title">
-															{t("notch.commandCenter.notchMode")}
-														</span>
-														<span className="cc-pill-status">
-															{notchMode === "fixed"
-																? t("common.behavior.fixed")
-																: notchMode === "smart"
-																	? t("common.behavior.smart")
-																	: t("common.behavior.peek")}
-														</span>
-													</div>
-												</div>
 											</div>
 
 											{/* Circular Actions Row */}
@@ -4156,20 +4073,6 @@ function App() {
 													title={t("ui.app.doNotDisturbOpenWindowsNotificationSettings")}
 												>
 													<MoonIcon />
-												</button>
-												<button
-													className={`cc-circular-btn ${batterySaverEnabled ? "active" : ""}`}
-													onClick={(e) => {
-														e.stopPropagation();
-														openBatterySaverSettings();
-													}}
-													title={t("notch.commandCenter.energySaver", {
-														state: batterySaverEnabled
-															? t("notch.commandCenter.on")
-															: t("notch.commandCenter.off")
-													})}
-												>
-													<BatterySaverIcon />
 												</button>
 												<button
 													className="cc-circular-btn"
@@ -4237,18 +4140,6 @@ function App() {
 															<CommandVolumeIcon />
 														</button>
 														<span>{t("notch.music.volume")}</span>
-														<button
-															type="button"
-															className="cc-audio-output-btn"
-															onClick={(e) => {
-																e.stopPropagation();
-																setAudioPickerOpen((v) => !v);
-															}}
-															aria-label={t("notch.music.audioOutput")}
-															title={t("notch.music.audioOutput")}
-														>
-															<HeadphonesIcon size={13} />
-														</button>
 													</div>
 													<div className="cc-classic-slider-track">
 														<input
@@ -4321,7 +4212,9 @@ function App() {
 									)}
 								</AnimatePresence>
 
-								<AnimatePresence onExitComplete={() => setAgentAlertOnScreen(agentAlertRef.current !== null)}>
+								<AnimatePresence
+									onExitComplete={() => setAgentAlertOnScreen(agentAlertRef.current !== null)}
+								>
 									{agentAlert && (
 										<AgentAlert
 											key={`${agentAlert.agent}:${agentAlert.session}`}
@@ -4683,16 +4576,33 @@ function App() {
 					</AnimatePresence>
 				</motion.div>
 				<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
-					{agentAlerts.attention.length > 0 && agentAlert?.kind !== "attention" && !isOpen && isVisible && !isHidden && (
-						<motion.button ref={agentBubbleRef} type="button" className="activity-bubble agent-bubble"
-							style={{ right: "50%", marginRight: getDynamicWidth() / 2 + (showShelfBubble ? 62 : 8) }}
-							initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}
-							onAnimationComplete={() => reportNotchRect.current()}
-							aria-label={tCount("agentActivity.attentionBadge", agentAlerts.attention.length)}
-							onClick={(event) => { event.stopPropagation(); agentAlerts.replay(); }}>
-							<AgentLogo agent={agentAlerts.attention[0].agent} /><span>{agentAlerts.attention.length}</span>
-						</motion.button>
-					)}
+					{agentAlerts.attention.length > 0 &&
+						agentAlert?.kind !== "attention" &&
+						!isOpen &&
+						isVisible &&
+						!isHidden && (
+							<motion.button
+								ref={agentBubbleRef}
+								type="button"
+								className="activity-bubble agent-bubble"
+								style={{
+									right: "50%",
+									marginRight: getDynamicWidth() / 2 + (showShelfBubble ? 62 : 8)
+								}}
+								initial={{ opacity: 0 }}
+								animate={{ opacity: 1 }}
+								exit={{ opacity: 0 }}
+								onAnimationComplete={() => reportNotchRect.current()}
+								aria-label={tCount("agentActivity.attentionBadge", agentAlerts.attention.length)}
+								onClick={(event) => {
+									event.stopPropagation();
+									agentAlerts.replay();
+								}}
+							>
+								<AgentLogo agent={agentAlerts.attention[0].agent} />
+								<span>{agentAlerts.attention.length}</span>
+							</motion.button>
+						)}
 				</AnimatePresence>
 				{/* The shelf's items, as a bubble on the left of the collapsed pill */}
 				<AnimatePresence onExitComplete={() => reportNotchRect.current()}>
@@ -4823,45 +4733,6 @@ function MoonIcon() {
 	);
 }
 
-function DockIcon() {
-	return (
-		<svg
-			width="18"
-			height="18"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
-		>
-			<rect x="2" y="14" width="20" height="8" rx="2" />
-			<line x1="6" y1="18" x2="6.01" y2="18" strokeWidth="3.5" strokeLinecap="round" />
-			<line x1="10" y1="18" x2="10.01" y2="18" strokeWidth="3.5" strokeLinecap="round" />
-			<line x1="14" y1="18" x2="14.01" y2="18" strokeWidth="3.5" strokeLinecap="round" />
-			<line x1="18" y1="18" x2="18.01" y2="18" strokeWidth="3.5" strokeLinecap="round" />
-		</svg>
-	);
-}
-
-function NotchIcon() {
-	return (
-		<svg
-			width="18"
-			height="18"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
-		>
-			<path d="M4 3h16a2 2 0 0 1 2 2v2a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z" />
-			<path d="M9 9v4a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2V9" />
-		</svg>
-	);
-}
-
 function BellIcon() {
 	return (
 		<svg
@@ -4893,25 +4764,6 @@ function ReloadIcon() {
 			strokeLinejoin="round"
 		>
 			<path d="M21.5 2v6h-6M21.34 15.57a10 10 0 1 1-.57-8.38l5.67-5.67" />
-		</svg>
-	);
-}
-
-function BatterySaverIcon() {
-	return (
-		<svg
-			width="18"
-			height="18"
-			viewBox="0 0 24 24"
-			fill="none"
-			stroke="currentColor"
-			strokeWidth="2.5"
-			strokeLinecap="round"
-			strokeLinejoin="round"
-		>
-			<rect x="2" y="7" width="16" height="10" rx="2" />
-			<path d="M22 11v2" />
-			<path d="M6 12h4l2-3v6l-2-3H6" />
 		</svg>
 	);
 }

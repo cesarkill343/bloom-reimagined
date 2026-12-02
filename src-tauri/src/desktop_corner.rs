@@ -144,11 +144,17 @@ pub fn mode(app: &AppHandle) -> CornerMode {
     )
 }
 
-/// Runs the hot corner from the mouse hook: only reads and atomics here, the
-/// toggle itself goes to its own thread.
+/// Runs the hot corner from the cursor worker and the dock watchdog: only
+/// reads here, the toggle itself goes to its own thread.
+///
+/// The position is read with `GetCursorPos` rather than taken from the caller:
+/// the mouse hook reports raw points that overshoot the screen when the mouse
+/// is pushed against the edge ((1932, 1087) on a 1920x1080 screen), while the
+/// watchdog's point is clamped ((1919, 1079)). Mixing the two flipped the
+/// dwell between inside and outside, so it fired repeatedly and the toggles
+/// cancelled out.
 pub fn track_hot_corner(
     mode: CornerMode,
-    cursor: (i32, i32),
     mon_pos: (i32, i32),
     mon_size: (i32, i32),
     scale: f64,
@@ -162,7 +168,16 @@ pub fn track_hot_corner(
         *dwell = HotCornerDwell::default();
         return;
     }
-    let inside = in_corner(cursor, mon_pos, mon_size, (6.0 * scale).round() as i32);
+    let mut pt = windows::Win32::Foundation::POINT::default();
+    if unsafe { windows::Win32::UI::WindowsAndMessaging::GetCursorPos(&mut pt) }.is_err() {
+        return;
+    }
+    let inside = in_corner(
+        (pt.x, pt.y),
+        mon_pos,
+        mon_size,
+        (6.0 * scale).round() as i32,
+    );
     let button_down = unsafe {
         use windows::Win32::UI::Input::KeyboardAndMouse::{
             GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON,
