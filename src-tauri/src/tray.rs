@@ -291,6 +291,9 @@ struct TrayExposure {
     style: i32,
     was_hidden: bool,
     overflow: Option<HWND>,
+    /// The overflow flyout's own extended style, while Bloom keeps it nearly
+    /// transparent; put back when the exposure ends.
+    overflow_style: Option<(HWND, i32)>,
 }
 
 impl TrayExposure {
@@ -312,6 +315,7 @@ impl TrayExposure {
             style: GetWindowLongW(hwnd, GWL_EXSTYLE),
             was_hidden: crate::state::NATIVE_TASKBAR_HIDDEN.load(Ordering::Relaxed),
             overflow: None,
+            overflow_style: None,
         };
         if guard.was_hidden {
             SetWindowLongW(
@@ -342,6 +346,24 @@ impl TrayExposure {
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
         }
         Ok(guard)
+    }
+
+    /// Keeps the overflow flyout at one alpha level while it is exposed, like
+    /// the taskbar above: its UI Automation tree stays reachable, but the
+    /// person never sees Windows' flyout flash open behind the dock's menu.
+    unsafe fn fade_overflow(&mut self, hwnd: HWND) {
+        if !self.was_hidden || self.overflow_style.is_some() {
+            return;
+        }
+        let style = GetWindowLongW(hwnd, GWL_EXSTYLE);
+        self.overflow_style = Some((hwnd, style));
+        SetWindowLongW(
+            hwnd,
+            GWL_EXSTYLE,
+            style | WS_EX_LAYERED.0 as i32 | WS_EX_TRANSPARENT.0 as i32,
+        );
+        let _ =
+            SetLayeredWindowAttributes(hwnd, windows::Win32::Foundation::COLORREF(0), 1, LWA_ALPHA);
     }
 
     unsafe fn expose_overflow(&mut self, automation: &IUIAutomation) -> Result<(), String> {
@@ -378,6 +400,7 @@ impl TrayExposure {
         if let Ok(hwnd) = find_overflow() {
             if !IsWindowVisible(hwnd).as_bool() {
                 self.overflow = Some(hwnd);
+                self.fade_overflow(hwnd);
                 let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             }
             if has_icons(hwnd) {
@@ -441,6 +464,7 @@ impl TrayExposure {
                     for _ in 0..20 {
                         if let Ok(hwnd) = find_overflow() {
                             self.overflow = Some(hwnd);
+                            self.fade_overflow(hwnd);
                             if IsWindowVisible(hwnd).as_bool() && has_icons(hwnd) {
                                 return Ok(());
                             }
@@ -464,6 +488,9 @@ impl Drop for TrayExposure {
         unsafe {
             if let Some(hwnd) = self.overflow {
                 let _ = ShowWindow(hwnd, SW_HIDE);
+            }
+            if let Some((hwnd, style)) = self.overflow_style {
+                SetWindowLongW(hwnd, GWL_EXSTYLE, style);
             }
             // Exit/settings cleanup owns the final visible state if it changed
             // while UIA was working; never undo a taskbar restoration.
@@ -755,7 +782,24 @@ unsafe fn visible_windows() -> Vec<HWND> {
 fn is_tray_menu_window(class: &str, style: u32) -> bool {
     // WS_CAPTION combines WS_BORDER and WS_DLGFRAME; a menu can have a
     // border alone without having a title bar.
-    class == "#32768" || (style & WS_POPUP.0 != 0 && style & WS_CAPTION.0 != WS_CAPTION.0)
+    let no_title_bar = style & WS_CAPTION.0 != WS_CAPTION.0;
+    class == "#32768"
+        || (style & WS_POPUP.0 != 0 && no_title_bar)
+        // WinUI 3 flyouts (Logitech G HUB) are plain child-less windows of
+        // this class, without WS_POPUP; the app's own windows have a title bar.
+        || (class == "WinUIDesktopWin32WindowClass" && no_title_bar)
+}
+
+/// Whether a new window is an app's tray menu, extended style included. A
+/// popup marked as a tool window is a menu even when it sets the title-bar
+/// bits (Steam's SDL menu); the drop shadow Windows draws beside a menu is
+/// never one, or the shadow moves and the menu stays where it opened.
+fn is_tray_menu(class: &str, style: u32, ex_style: u32) -> bool {
+    if class == "SysShadow" {
+        return false;
+    }
+    is_tray_menu_window(class, style)
+        || (style & WS_POPUP.0 != 0 && ex_style & WS_EX_TOOLWINDOW.0 != 0)
 }
 
 fn is_same_app_family(process_path: &str, app_path: &str) -> bool {
@@ -783,6 +827,92 @@ fn is_same_app_family(process_path: &str, app_path: &str) -> bool {
         && process_path.to_lowercase().starts_with(&directory)
 }
 
+/// Where an app's tray menu of `size` goes, in screen pixels. Opened from the
+/// dock's tray dropdown (`beside`), it sits next to the dropdown like a
+/// submenu, its top at the clicked row, on whichever side has room. Opened
+/// from a dock icon, it sits above the pointer, never below the dock's top.
+fn menu_position(
+    anchor: POINT,
+    (width, height): (i32, i32),
+    area: RECT,
+    dock_top: Option<i32>,
+    beside: Option<RECT>,
+) -> (i32, i32) {
+    if let Some(dropdown) = beside {
+        let mut x = dropdown.right + 4;
+        if x + width > area.right {
+            x = dropdown.left - 4 - width;
+        }
+        let x = x.clamp(area.left, (area.right - width).max(area.left));
+        // Topmost, the menu may cover the dock below: only the screen edge
+        // lifts it, so a tall menu still opens at its row.
+        let floor = area.bottom;
+        // The pointer is on the row; 16 px up lines the menu's top with it.
+        let y = (anchor.y - 16).min(floor - height).max(area.top);
+        return (x, y);
+    }
+    let x = anchor
+        .x
+        .clamp(area.left, (area.right - width).max(area.left));
+    let bottom = dock_top.map_or(anchor.y, |top| top.min(anchor.y));
+    let y = (bottom - height).clamp(area.top, (area.bottom - height).max(area.top));
+    (x, y)
+}
+
+/// The clear margin around a menu's visible box: Chromium-based apps (Claude,
+/// Discord) draw their menu's shadow inside the window, so the window is
+/// larger than what the person sees.
+fn menu_shadow_inset(class: &str) -> i32 {
+    if class == "Chrome_WidgetWin_1" {
+        16
+    } else {
+        0
+    }
+}
+
+/// Steam (an SDL window) closes its tray menu as soon as the pointer is not
+/// over it: that menu has to open under the pointer, as on Windows' taskbar.
+fn menu_needs_pointer(class: &str) -> bool {
+    class == "SDL_app"
+}
+
+/// A menu with the pointer just inside its top-left corner, kept on screen
+/// (the pointer stays inside it even when the screen's edge lifts it).
+fn under_pointer(anchor: POINT, (width, height): (i32, i32), area: RECT) -> (i32, i32) {
+    let x = (anchor.x - 6).clamp(area.left, (area.right - width).max(area.left));
+    let y = (anchor.y - 6).min(area.bottom - height).max(area.top);
+    (x, y)
+}
+
+/// A menu placed beside the dropdown, moved by its clear margin so the
+/// visible menu, not its window, touches the dropdown and lines up with the
+/// row. `on_right` = the menu opened on the dropdown's right side.
+fn beside_with_inset((x, y): (i32, i32), inset: i32, on_right: bool) -> (i32, i32) {
+    (if on_right { x - inset } else { x + inset }, y - inset)
+}
+
+/// The dock's open tray dropdown, in screen pixels, when a menu is open there.
+fn tray_dropdown_rect() -> Option<RECT> {
+    use std::sync::atomic::Ordering;
+    use tauri::Manager;
+    if !crate::state::MENU_IS_OPEN.load(Ordering::Relaxed) {
+        return None;
+    }
+    let app = crate::state::DISPLAY_MONITOR_HANDLE.get()?;
+    let dock = app.get_webview_window("dock")?;
+    let scale = crate::state::webview_scale("dock", dock.scale_factor().ok()?);
+    let (position, _) = (*crate::state::DOCK_WINDOW_RECT.lock().ok()?)?;
+    let menu = (*crate::state::MENU_RECT.lock().ok()?)?;
+    let left = position.x + (menu.x as f64 * scale) as i32;
+    let top = position.y + (menu.y as f64 * scale) as i32;
+    Some(RECT {
+        left,
+        top,
+        right: left + (menu.width as f64 * scale) as i32,
+        bottom: top + (menu.height as f64 * scale) as i32,
+    })
+}
+
 fn dock_bar_top() -> Option<i32> {
     use tauri::Manager;
     let app = crate::state::DISPLAY_MONITOR_HANDLE.get()?;
@@ -799,7 +929,11 @@ fn dock_bar_top() -> Option<i32> {
 /// clicked), above the pointer and kept on that monitor. The menu is found by
 /// its process's executable: many icons are identified by GUID and carry no
 /// window to take the process from.
-unsafe fn move_new_menu_to(app_path: &str, before: &[HWND], anchor: POINT) -> Option<(HWND, i32)> {
+unsafe fn move_new_menu_to(
+    app_path: &str,
+    before: &[HWND],
+    anchor: POINT,
+) -> Option<(HWND, POINT)> {
     use windows::Win32::Graphics::Gdi::{
         GetMonitorInfoW, MonitorFromPoint, MONITORINFO, MONITOR_DEFAULTTONEAREST,
     };
@@ -814,7 +948,11 @@ unsafe fn move_new_menu_to(app_path: &str, before: &[HWND], anchor: POINT) -> Op
             let len =
                 windows::Win32::UI::WindowsAndMessaging::GetClassNameA(*hwnd, &mut class_name);
             let class = std::str::from_utf8(&class_name[..len as usize]).unwrap_or("");
-            if !is_tray_menu_window(class, GetWindowLongW(*hwnd, GWL_STYLE) as u32) {
+            if !is_tray_menu(
+                class,
+                GetWindowLongW(*hwnd, GWL_STYLE) as u32,
+                GetWindowLongW(*hwnd, GWL_EXSTYLE) as u32,
+            ) {
                 return false;
             }
             let mut pid = 0u32;
@@ -828,6 +966,22 @@ unsafe fn move_new_menu_to(app_path: &str, before: &[HWND], anchor: POINT) -> Op
         if GetWindowRect(menu, &mut rect).is_err() {
             return None;
         }
+        // Some menus open with an animation (G HUB's WinUI flyout grows from
+        // 10 px to its full height): place it once its size has settled.
+        let settle = std::time::Instant::now() + std::time::Duration::from_millis(500);
+        loop {
+            std::thread::sleep(std::time::Duration::from_millis(25));
+            let mut now = RECT::default();
+            if GetWindowRect(menu, &mut now).is_err() {
+                return None;
+            }
+            let same = now.right - now.left == rect.right - rect.left
+                && now.bottom - now.top == rect.bottom - rect.top;
+            rect = now;
+            if same || std::time::Instant::now() >= settle {
+                break;
+            }
+        }
         let (width, height) = (rect.right - rect.left, rect.bottom - rect.top);
         let mut info = MONITORINFO {
             cbSize: std::mem::size_of::<MONITORINFO>() as u32,
@@ -837,50 +991,92 @@ unsafe fn move_new_menu_to(app_path: &str, before: &[HWND], anchor: POINT) -> Op
         if !GetMonitorInfoW(monitor, &mut info).as_bool() {
             return None;
         }
-        let area = info.rcMonitor;
-        let x = anchor
-            .x
-            .clamp(area.left, (area.right - width).max(area.left));
-        let bottom = dock_bar_top().map_or(anchor.y, |top| top.min(anchor.y));
-        let y = (bottom - height).clamp(area.top, (area.bottom - height).max(area.top));
+        let dropdown = tray_dropdown_rect();
+        let (x, y) = menu_position(
+            anchor,
+            (width, height),
+            info.rcMonitor,
+            dock_bar_top(),
+            dropdown,
+        );
+        let (x, y) = match dropdown {
+            Some(dropdown) => {
+                let mut class_name = [0u8; 256];
+                let len =
+                    windows::Win32::UI::WindowsAndMessaging::GetClassNameA(menu, &mut class_name);
+                let class = std::str::from_utf8(&class_name[..len as usize]).unwrap_or("");
+                if menu_needs_pointer(class) {
+                    under_pointer(anchor, (width, height), info.rcMonitor)
+                } else {
+                    beside_with_inset((x, y), menu_shadow_inset(class), x > dropdown.left)
+                }
+            }
+            None => (x, y),
+        };
+        // Topmost, not just moved: the dock is a topmost window that re-asserts
+        // itself, so a menu left in its own place in the Z-order ends up
+        // behind the bar.
         let _ = SetWindowPos(
             menu,
-            None,
+            Some(HWND_TOPMOST),
             x,
             y,
             0,
             0,
-            SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+            SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING,
         );
-        return Some((menu, y + height));
+        return Some((menu, POINT { x, y }));
     }
     None
 }
 
 /// Keep the dock's native-menu hold until the external popup closes. UIA's
 /// ShowContextMenu returns when the popup opens, not when the user dismisses it.
-unsafe fn wait_for_menu_close(menu: HWND, bottom: i32) {
+unsafe fn wait_for_menu_close(menu: HWND, at: POINT) {
+    // While the menu is open, Bloom's windows stay behind it (see re_assert_topmost).
+    crate::state::NATIVE_TRAY_MENU_SHOWN.store(true, std::sync::atomic::Ordering::Relaxed);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(60);
+    // A WinForms menu (ASUS DriverHub) snaps back to its own place every time;
+    // after a few tries, stop fighting it.
+    let mut corrections = 0;
     while std::time::Instant::now() < deadline
         && IsWindow(Some(menu)).as_bool()
         && IsWindowVisible(menu).as_bool()
     {
-        // Steam can reposition its popup after UIA returns. Keep its bottom
-        // above the bar while retaining the existing native-menu hover hold.
+        // Steam, and menus that animate open, can move their popup after UIA
+        // returns. Put it back where Bloom placed it, keeping the native-menu
+        // hover hold.
         let mut rect = RECT::default();
-        if GetWindowRect(menu, &mut rect).is_ok() && rect.bottom > bottom {
+        if corrections < 10
+            && GetWindowRect(menu, &mut rect).is_ok()
+            && (rect.left, rect.top) != (at.x, at.y)
+        {
+            corrections += 1;
             let _ = SetWindowPos(
                 menu,
-                None,
-                rect.left,
-                bottom - (rect.bottom - rect.top),
+                Some(HWND_TOPMOST),
+                at.x,
+                at.y,
                 0,
                 0,
-                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE,
+                SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOSENDCHANGING,
+            );
+        } else {
+            // The dock re-asserts its own topmost place while the pointer
+            // moves over it; keep the menu above it the whole time it is open.
+            let _ = SetWindowPos(
+                menu,
+                Some(HWND_TOPMOST),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE,
             );
         }
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
+    crate::state::NATIVE_TRAY_MENU_SHOWN.store(false, std::sync::atomic::Ordering::Relaxed);
 }
 
 pub fn interact(key: &str, context_menu: bool) -> Result<(), String> {
@@ -918,8 +1114,8 @@ pub fn interact(key: &str, context_menu: bool) -> Result<(), String> {
                 .map_err(|_| "Windows could not open this app's native tray menu.".to_string())?;
             let menu = move_new_menu_to(&icon.path, &before, cursor);
             drop(exposure);
-            if let Some((menu, bottom)) = menu {
-                wait_for_menu_close(menu, bottom);
+            if let Some((menu, at)) = menu {
+                wait_for_menu_close(menu, at);
             }
             Ok(())
         } else {
@@ -985,6 +1181,143 @@ mod tests {
             WS_OVERLAPPEDWINDOW.0
         ));
         assert!(!is_tray_menu_window("OtherApp", 0));
+    }
+
+    fn rect(left: i32, top: i32, right: i32, bottom: i32) -> RECT {
+        RECT {
+            left,
+            top,
+            right,
+            bottom,
+        }
+    }
+
+    #[test]
+    fn menu_from_the_tray_dropdown_opens_beside_it_at_the_row() {
+        let screen = rect(0, 0, 1920, 1080);
+        let dropdown = rect(1000, 600, 1220, 880);
+        // Right of the dropdown, close to it, its top at the clicked row.
+        assert_eq!(
+            menu_position(
+                POINT { x: 1100, y: 700 },
+                (186, 218),
+                screen,
+                Some(1000),
+                Some(dropdown)
+            ),
+            (1224, 684)
+        );
+        // A low row keeps the menu at the row: being topmost, it may cover
+        // the dock below; only the screen's edge lifts it.
+        assert_eq!(
+            menu_position(
+                POINT { x: 1100, y: 860 },
+                (186, 218),
+                screen,
+                Some(1000),
+                Some(dropdown)
+            ),
+            (1224, 844)
+        );
+        assert_eq!(
+            menu_position(
+                POINT { x: 1100, y: 1000 },
+                (186, 218),
+                screen,
+                Some(1000),
+                Some(dropdown)
+            ),
+            (1224, 862)
+        );
+        // No room on the right: it opens on the dropdown's left instead.
+        let edge = rect(1700, 600, 1910, 880);
+        assert_eq!(
+            menu_position(
+                POINT { x: 1800, y: 700 },
+                (186, 218),
+                screen,
+                Some(1000),
+                Some(edge)
+            ),
+            (1510, 684)
+        );
+    }
+
+    #[test]
+    fn menu_from_a_dock_icon_opens_above_the_pointer() {
+        let screen = rect(0, 0, 1920, 1080);
+        assert_eq!(
+            menu_position(
+                POINT { x: 900, y: 1040 },
+                (200, 150),
+                screen,
+                Some(1010),
+                None
+            ),
+            (900, 860)
+        );
+    }
+
+    #[test]
+    fn steam_menu_opens_under_the_pointer() {
+        // Steam closes its menu as soon as the pointer is not over it, so it
+        // opens with the pointer just inside its top-left corner.
+        assert!(menu_needs_pointer("SDL_app"));
+        assert!(!menu_needs_pointer("Chrome_WidgetWin_1"));
+        let screen = rect(0, 0, 1920, 1080);
+        assert_eq!(
+            under_pointer(POINT { x: 1200, y: 760 }, (166, 368), screen),
+            (1194, 712)
+        );
+        assert_eq!(
+            under_pointer(POINT { x: 1200, y: 600 }, (166, 368), screen),
+            (1194, 594)
+        );
+    }
+
+    #[test]
+    fn chromium_menus_are_pulled_in_by_their_clear_margin() {
+        // Claude and Discord draw their menu inside a window with a clear
+        // margin for its shadow; the visible menu, not the window, goes
+        // beside the dropdown and level with the row.
+        assert_eq!(menu_shadow_inset("Chrome_WidgetWin_1"), 16);
+        assert_eq!(menu_shadow_inset("#32768"), 0);
+        assert_eq!(beside_with_inset((1315, 862), 16, true), (1299, 846));
+        // On the dropdown's left side the margin pulls the other way.
+        assert_eq!(beside_with_inset((900, 700), 16, false), (916, 684));
+    }
+
+    #[test]
+    fn steam_menu_counts_and_menu_shadows_do_not() {
+        // Steam's tray menu, as Windows reported it: an SDL popup that sets the
+        // title-bar bits, but is a topmost tool window like every menu.
+        assert!(is_tray_menu("SDL_app", 0x94ca_0000, 0x0200_0188));
+        // The drop shadow Windows draws beside a WinForms menu (ASUS DriverHub)
+        // is a popup of its own; moving it leaves the real menu behind.
+        assert!(!is_tray_menu("SysShadow", 0x9400_0000, 0x0008_00a8));
+        // ASUS's real menu still counts.
+        assert!(is_tray_menu(
+            "WindowsForms10.Window.20808.app.0.3a9f0c_r6_ad1",
+            0x9600_0000,
+            0x0001_0008
+        ));
+        // A captioned SDL window that is not a tool window stays put.
+        assert!(!is_tray_menu("SDL_app", WS_POPUP.0 | WS_CAPTION.0, 0));
+    }
+
+    #[test]
+    fn winui_tray_menus_count_but_winui_app_windows_do_not() {
+        // Logitech G HUB's tray menu, as Windows reported it: a WinUI 3 window
+        // with no WS_POPUP and no title bar.
+        assert!(is_tray_menu_window(
+            "WinUIDesktopWin32WindowClass",
+            0x1403_0000
+        ));
+        // A WinUI app's own window has a title bar.
+        assert!(!is_tray_menu_window(
+            "WinUIDesktopWin32WindowClass",
+            WS_OVERLAPPEDWINDOW.0
+        ));
     }
 
     #[test]

@@ -11,6 +11,7 @@ import {
 	Compass
 } from "lucide-react";
 import { SettingRow } from "./SettingRow";
+import { useHasBattery } from "../batteryPresence";
 
 interface GeneralTabProps {
 	language: LanguageSetting;
@@ -46,6 +47,7 @@ export function GeneralTab({
 	openOnboarding
 }: GeneralTabProps) {
 	useTranslation();
+	const hasBattery = useHasBattery();
 	const [setupError, setSetupError] = useState("");
 	const [openingSetup, setOpeningSetup] = useState(false);
 	return (
@@ -100,6 +102,7 @@ export function GeneralTab({
 					icon={Clock}
 					label={t("settings.general.time24h")}
 					desc={t("settings.general.time24hDesc")}
+					divider={hasBattery !== false}
 				>
 					<label className="toggle-switch">
 						<input type="checkbox" checked={timeFormat24h} onChange={toggleTimeFormat24h} />
@@ -107,23 +110,26 @@ export function GeneralTab({
 					</label>
 				</SettingRow>
 
-				<SettingRow
-					previewId="low-battery-alert"
-					icon={BatteryWarning}
-					label={t("settings.general.lowBattery")}
-					desc={t("settings.general.lowBatteryDesc", { percent: lowBatteryThreshold })}
-					divider={false}
-				>
-					<input
-						type="range"
-						min="5"
-						max="50"
-						step="5"
-						value={lowBatteryThreshold}
-						onChange={(e) => handleThresholdChange(parseInt(e.target.value))}
-						className="settings-slider"
-					/>
-				</SettingRow>
+				{/* A desktop PC has no battery to warn about. */}
+				{hasBattery !== false && (
+					<SettingRow
+						previewId="low-battery-alert"
+						icon={BatteryWarning}
+						label={t("settings.general.lowBattery")}
+						desc={t("settings.general.lowBatteryDesc", { percent: lowBatteryThreshold })}
+						divider={false}
+					>
+						<input
+							type="range"
+							min="5"
+							max="50"
+							step="5"
+							value={lowBatteryThreshold}
+							onChange={(e) => handleThresholdChange(parseInt(e.target.value))}
+							className="settings-slider"
+						/>
+					</SettingRow>
+				)}
 			</div>
 
 			<div className="setting-group-label">{t("settings.groups.app")}</div>

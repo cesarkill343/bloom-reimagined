@@ -824,3 +824,110 @@ body {
 .light-mode .desktop-corner-btn {
 	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12) inset;
 }
+
+/* Tray: a button at the end of the dock and the menu of notification-area apps it opens. */
+.dock-tray-zone {
+	position: relative;
+	display: flex;
+	align-items: center;
+	flex: none;
+}
+
+.dock-tray-toggle {
+	width: 28px;
+	height: 28px;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: none;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--bloom-text, white);
+	cursor: pointer;
+	pointer-events: auto;
+	opacity: 0.75;
+}
+
+.dock-tray-toggle:hover,
+.dock-tray-toggle.is-open {
+	opacity: 1;
+	background: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
+}
+
+.dock-tray-menu {
+	position: absolute;
+	right: -8px;
+	bottom: calc(100% + 18px);
+	width: 220px;
+	max-height: 320px;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	padding: 8px;
+	border-radius: 14px;
+	background: var(--bloom-bg, rgba(20, 20, 20, 0.92));
+	box-shadow:
+		0 0 0 1px color-mix(in srgb, var(--bloom-text, white) 10%, transparent),
+		0 12px 32px rgba(0, 0, 0, 0.35);
+	color: var(--bloom-text, white);
+	transform-origin: bottom right;
+	pointer-events: auto;
+	scrollbar-width: none;
+	z-index: 20;
+}
+
+.dock-tray-menu-title {
+	padding: 2px 8px 6px;
+	font-size: 11px;
+	font-weight: 600;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	opacity: 0.5;
+}
+
+.dock-tray-row {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 32px;
+	padding: 4px 8px;
+	border: none;
+	border-radius: 8px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+	font-size: 13px;
+	text-align: left;
+	cursor: pointer;
+}
+
+.dock-tray-row:hover {
+	background: color-mix(in srgb, var(--bloom-text, white) 10%, transparent);
+}
+
+.dock-tray-icon-img {
+	width: 20px;
+	height: 20px;
+	flex: none;
+	object-fit: contain;
+}
+
+.dock-tray-fallback {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-radius: 5px;
+	font-size: 11px;
+	font-weight: 600;
+	background: color-mix(in srgb, var(--bloom-text, white) 14%, transparent);
+}
+
+.dock-tray-name {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}

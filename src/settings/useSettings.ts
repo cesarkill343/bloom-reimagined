@@ -54,7 +54,9 @@ export function useSettings() {
 		return !saveFailed.current;
 	}, []);
 	const [autostart, setAutostart] = useState(false);
-	const [agentAlertsEnabled, setAgentAlertsEnabled] = useState(() => localStorage.getItem("bloom-agent-alerts-enabled") !== "false");
+	const [agentAlertsEnabled, setAgentAlertsEnabled] = useState(
+		() => localStorage.getItem("bloom-agent-alerts-enabled") !== "false"
+	);
 	useEffect(() => {
 		const unlisten = listen<boolean>("autostart-changed", ({ payload }) => setAutostart(payload));
 		return () => {
@@ -129,6 +131,9 @@ export function useSettings() {
 	);
 	const [dockSeparatorEnabled, setDockSeparatorEnabled] = useState(
 		() => localStorage.getItem("bloom-dock-separator-enabled") !== "false"
+	);
+	const [dockTrayEnabled, setDockTrayEnabled] = useState(
+		() => localStorage.getItem("bloom-dock-tray-enabled") !== "false"
 	);
 	const [startIcon, setStartIcon] = useState(
 		() => localStorage.getItem("bloom-start-icon") || "default"
@@ -270,6 +275,7 @@ export function useSettings() {
 			setDockShowBackgroundApps(getVal("bloom-dock-show-background-apps") !== "false");
 			apply(getVal("bloom-dock-icon-only"), setDockIconOnly, readBool);
 			apply(getVal("bloom-dock-separator-enabled"), setDockSeparatorEnabled, readBool);
+			apply(getVal("bloom-dock-tray-enabled"), setDockTrayEnabled, readBool);
 			apply(getVal("bloom-start-icon"), setStartIcon, (v) => v);
 			apply(getVal("bloom-dock-adaptive"), setDockAdaptive, readBool);
 			apply(getVal("bloom-dock-win-number-enabled"), setDockWinNumberEnabled, readBool);
@@ -423,6 +429,7 @@ export function useSettings() {
 		"bloom-dock-enabled": setDockEnabled,
 		"bloom-dock-icon-only": setDockIconOnly,
 		"bloom-dock-separator-enabled": setDockSeparatorEnabled,
+		"bloom-dock-tray-enabled": setDockTrayEnabled,
 		"bloom-start-icon": setStartIcon,
 		"bloom-dock-preview-enabled": setDockPreviewEnabled,
 		"bloom-dock-show-background-apps": { set: setDockShowBackgroundApps, defaultValue: true },
@@ -769,6 +776,11 @@ export function useSettings() {
 		setDockSeparatorEnabled(next);
 		saveSetting("bloom-dock-separator-enabled", String(next));
 	};
+	const toggleDockTray = () => {
+		const next = !dockTrayEnabled;
+		setDockTrayEnabled(next);
+		saveSetting("bloom-dock-tray-enabled", String(next));
+	};
 
 	const handleStartIconChange = (icon: string) => {
 		setStartIcon(icon);
@@ -1051,7 +1063,9 @@ export function useSettings() {
 
 	return {
 		agentAlertsEnabled,
-		toggleAgentAlerts: () => { void saveSetting("bloom-agent-alerts-enabled", String(!agentAlertsEnabled)); },
+		toggleAgentAlerts: () => {
+			void saveSetting("bloom-agent-alerts-enabled", String(!agentAlertsEnabled));
+		},
 		isLoaded,
 		flushPendingSaves,
 		saveError,
@@ -1156,6 +1170,8 @@ export function useSettings() {
 		toggleDockIconOnly,
 		dockSeparatorEnabled,
 		toggleDockSeparator,
+		dockTrayEnabled,
+		toggleDockTray,
 		startIcon,
 		handleStartIconChange,
 		dockAdaptive,

@@ -1,0 +1,66 @@
+/* "Now playing" strip at the top of the open Calendar and Command Center. */
+.now-playing-strip {
+	position: absolute;
+	top: 36px;
+	left: 14px;
+	right: 14px;
+	height: 34px;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 0 4px 0 3px;
+	border-radius: 10px;
+	background: rgba(255, 255, 255, 0.07);
+	color: var(--bloom-text, white);
+	font-size: 12px;
+	cursor: pointer;
+	z-index: 3;
+}
+
+.now-playing-strip:hover {
+	background: rgba(255, 255, 255, 0.11);
+}
+
+.light-mode .now-playing-strip {
+	background: rgba(0, 0, 0, 0.05);
+}
+
+.light-mode .now-playing-strip:hover {
+	background: rgba(0, 0, 0, 0.08);
+}
+
+.now-playing-strip-art {
+	width: 28px;
+	height: 28px;
+	flex-shrink: 0;
+	border-radius: 7px;
+	object-fit: cover;
+}
+
+.now-playing-strip-art.is-empty {
+	background: rgba(127, 127, 127, 0.3);
+}
+
+.now-playing-strip-text {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+}
+
+.now-playing-strip-btn {
+	width: 26px;
+	height: 26px;
+	flex-shrink: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border: none;
+	border-radius: 50%;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+.now-playing-strip-btn:hover {
+	background: rgba(127, 127, 127, 0.2);
+}

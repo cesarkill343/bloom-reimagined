@@ -138,6 +138,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.dock.adaptiveDesc` | Stretch to full width when a window is maximized |
 | `settings.dock.startIcon` | Start Menu Icon |
 | `settings.dock.startIconDesc` | Choose the dock start button icon |
+| `settings.dock.tray` | Tray in the dock |
+| `settings.dock.trayDesc` | A button at the end of the dock that opens the apps from Windows' notification area |
 | `settings.dock.desktopCorner` | Desktop corner |
 | `settings.dock.desktopCornerDesc` | Show the desktop from the bottom-right corner of the screen |
 | `settings.dock.desktopCornerButton` | Button |
@@ -315,6 +317,15 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.music.volume` | Volume |
 | `notch.music.audioOutput` | Audio Output |
 | `notch.music.nowPlaying` | Now playing: |
+| `notch.music.play` | Play |
+| `notch.music.pause` | Pause |
+| `notch.music.openPlayer` | Open player |
+
+## Notch
+
+| Reference key | English text |
+| --- | --- |
+| `notch.back` | Back |
 
 ## Notch → Audio Output
 
@@ -636,6 +647,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.dock.close` | Close |
 | `ui.dock.allWindows` | all windows |
 | `ui.dock.showDesktop` | Show desktop |
+| `ui.dock.trayApps` | Background apps |
 | `ui.dock.window` | window |
 | `ui.dock.installedApps` | Installed Apps |
 | `ui.dock.powerOptions` | Power Options |
@@ -758,7 +770,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.notchTab.mondayFirstCalendar` | Monday-first Calendar |
 | `ui.notchTab.startEachWeekOnMondayInsteadOfSunday` | Start each week on Monday instead of Sunday |
 | `ui.notchTab.commandCenter` | Command Center |
-| `ui.notchTab.quickTogglesWiFiAndBluetooth` | Quick toggles, Wi-Fi and Bluetooth |
+| `ui.notchTab.quickTogglesWiFiAndBluetooth` | Audio output, Bluetooth, volume and brightness |
 | `ui.notchTab.connectedDevices` | Connected Devices |
 | `ui.notchTab.batteriesAndAudioOfYourConnectedDevices` | Batteries and audio of your connected devices |
 | `ui.notchTab.rememberLastPanel` | Remember Last Panel |

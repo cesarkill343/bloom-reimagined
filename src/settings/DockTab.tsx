@@ -121,6 +121,8 @@ interface DockTabProps {
 	toggleDockIconOnly: () => void;
 	dockSeparatorEnabled: boolean;
 	toggleDockSeparator: () => void;
+	dockTrayEnabled: boolean;
+	toggleDockTray: () => void;
 	dockAdaptive: boolean;
 	toggleDockAdaptive: () => void;
 	dockWinNumberEnabled: boolean;
@@ -161,6 +163,8 @@ export function DockTab({
 	toggleDockIconOnly,
 	dockSeparatorEnabled,
 	toggleDockSeparator,
+	dockTrayEnabled,
+	toggleDockTray,
 	dockAdaptive,
 	toggleDockAdaptive,
 	dockWinNumberEnabled,
@@ -326,6 +330,18 @@ export function DockTab({
 									checked={dockSeparatorEnabled}
 									onChange={toggleDockSeparator}
 								/>
+								<span className="slider"></span>
+							</label>
+						</SettingRow>
+
+						<SettingRow
+							previewId="dock-tray"
+							icon={Columns2}
+							label={t("settings.dock.tray")}
+							desc={t("settings.dock.trayDesc")}
+						>
+							<label className="toggle-switch">
+								<input type="checkbox" checked={dockTrayEnabled} onChange={toggleDockTray} />
 								<span className="slider"></span>
 							</label>
 						</SettingRow>

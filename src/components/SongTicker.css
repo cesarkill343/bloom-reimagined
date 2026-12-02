@@ -1,0 +1,52 @@
+/* LED-sign style ticker for the song in the collapsed notch. */
+.song-ticker {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	justify-content: center;
+	overflow: hidden;
+	white-space: nowrap;
+}
+
+/* Soft edges while it runs, so text fades in and out instead of being cut. */
+.song-ticker.is-running {
+	justify-content: flex-start;
+	mask-image: linear-gradient(
+		to right,
+		transparent 0,
+		black 12px,
+		black calc(100% - 12px),
+		transparent 100%
+	);
+}
+
+.song-ticker-track {
+	display: inline-flex;
+	flex: none;
+}
+
+.song-ticker.is-running .song-ticker-track {
+	animation: song-ticker var(--ticker-duration, 8s) linear infinite;
+}
+
+.song-ticker-text {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 5px;
+	flex: none;
+}
+
+@keyframes song-ticker {
+	from {
+		transform: translateX(0);
+	}
+	to {
+		transform: translateX(calc(-1 * var(--ticker-shift, 0px)));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.song-ticker.is-running .song-ticker-track {
+		animation: none;
+	}
+}

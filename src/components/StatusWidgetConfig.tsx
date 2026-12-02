@@ -32,6 +32,7 @@ import {
 } from "lucide-react";
 import type { ComponentType, SVGProps } from "react";
 import { t, useTranslation } from "../i18n";
+import { availableWidgetIds, useHasBattery } from "../batteryPresence";
 
 export interface WidgetConfig {
 	left: string[];
@@ -213,8 +214,12 @@ export function StatusWidgetConfig({ value, onChange }: StatusWidgetConfigProps)
 
 	const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }));
 
+	const hasBattery = useHasBattery();
 	const allPlaced = new Set([...config.left, ...config.right]);
-	const pool = WIDGET_DEFS.filter((w) => !allPlaced.has(w.id)).map((w) => w.id);
+	const pool = availableWidgetIds(
+		WIDGET_DEFS.filter((w) => !allPlaced.has(w.id)).map((w) => w.id),
+		hasBattery
+	);
 
 	const emit = (next: WidgetConfig) => {
 		setConfig(next);

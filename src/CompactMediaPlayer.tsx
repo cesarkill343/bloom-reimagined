@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { motion, AnimatePresence, useAnimation } from "framer-motion";
 import { invoke } from "@tauri-apps/api/core";
+import { ArrowLeft } from "lucide-react";
 import { Visualizer } from "./App";
 import {
 	PlayIcon,
@@ -36,6 +37,7 @@ interface CompactMediaPlayerProps {
 	volumeExpanded: boolean;
 	onVolumeExpandedChange: (expanded: boolean) => void;
 	onOpenAudioOutputs: () => void;
+	onBack: () => void;
 	onTogglePlayPause: () => void;
 	onVolumeChange: (vol: number) => void;
 	prevFront: ReturnType<typeof useAnimation>;
@@ -120,6 +122,7 @@ export function CompactMediaPlayer({
 	volumeExpanded,
 	onVolumeExpandedChange,
 	onOpenAudioOutputs,
+	onBack,
 	onTogglePlayPause,
 	onVolumeChange,
 	prevFront,
@@ -228,6 +231,18 @@ export function CompactMediaPlayer({
 						)}
 					</AnimatePresence>
 				</div>
+				<motion.button
+					className="player-back-inline"
+					whileTap={{ scale: 0.88 }}
+					aria-label={t("notch.back")}
+					title={t("notch.back")}
+					onClick={(e) => {
+						e.stopPropagation();
+						onBack();
+					}}
+				>
+					<ArrowLeft size={16} strokeWidth={2.25} />
+				</motion.button>
 				<div className="cmp-track">
 					<TitleMarquee title={mediaInfo.title} />
 					<span className="cmp-artist">{mediaInfo.artist}</span>

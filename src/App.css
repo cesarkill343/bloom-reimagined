@@ -172,6 +172,12 @@ img {
 	opacity: 0.6;
 }
 
+/* With the song showing, the visualizer and artwork take only what they need
+   and the song gets the rest of the pill (each side is flex: 1 otherwise). */
+.main-row-inner:has(.time-center.has-song) .side-content {
+	flex: none;
+}
+
 .time-center.has-song {
 	flex: 1;
 	min-width: 0;
@@ -1529,10 +1535,10 @@ img {
 
 .calendar-timer-content {
 	position: absolute;
-	top: 36px;
+	top: calc(36px + var(--now-playing-strip, 0px));
 	left: 0;
 	width: 100%;
-	height: calc(100% - 36px);
+	height: calc(100% - 36px - var(--now-playing-strip, 0px));
 	box-sizing: border-box;
 	z-index: 2;
 }
@@ -1540,10 +1546,10 @@ img {
 /* Command Center Panel - Minimal */
 .command-center-content-minimal {
 	position: absolute;
-	top: 36px;
+	top: calc(36px + var(--now-playing-strip, 0px));
 	left: 0;
 	width: 100%;
-	height: calc(100% - 36px);
+	height: calc(100% - 36px - var(--now-playing-strip, 0px));
 	box-sizing: border-box;
 	z-index: 2;
 	padding: 12px 14px 12px 14px;
@@ -1984,7 +1990,7 @@ img {
 	grid-template-columns: 1fr 1fr;
 	gap: 10px;
 	width: 100%;
-	height: 78px;
+	height: auto;
 }
 
 .cc-pill-tile {
@@ -2641,16 +2647,97 @@ img {
 }
 
 .now-playing-title {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	flex: none;
 	font-weight: 600;
 }
 
 .now-playing-artist {
-	flex-shrink: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	flex: none;
 	opacity: 0.6;
+}
+
+/* Back to the previous panel, at the left of the open notch's top bar. */
+.notch-back-btn {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	flex-shrink: 0;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	background: rgba(255, 255, 255, 0.1);
+	color: var(--bloom-text, white);
+	cursor: pointer;
+}
+
+.notch-back-btn:hover {
+	background: rgba(255, 255, 255, 0.18);
+}
+
+.light-mode .notch-back-btn {
+	background: rgba(0, 0, 0, 0.07);
+}
+
+/* Back button in the player's title row, left of the song: quiet like the
+   player's other icon buttons, so it never covers the artwork. */
+.player-back-inline {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	width: 24px;
+	height: 24px;
+	margin-top: 1px;
+	padding: 0;
+	border: none;
+	border-radius: 50%;
+	background: transparent;
+	color: var(--bloom-text, white);
+	opacity: 0.55;
+	cursor: pointer;
+	transition:
+		opacity 0.15s,
+		background 0.15s;
+}
+
+.player-back-inline:hover {
+	opacity: 1;
+	background: color-mix(in srgb, var(--bloom-text, white) 12%, transparent);
+}
+
+/* The open calendar's right column: the time, large, with today's date. */
+.big-clock-column {
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+}
+
+.big-clock-time {
+	font-size: 46px;
+	font-weight: 600;
+	line-height: 1;
+	letter-spacing: -0.02em;
+	font-variant-numeric: tabular-nums;
+	color: var(--bloom-text, white);
+}
+
+.big-clock-date {
+	font-size: 13px;
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.65));
+}
+
+/* The time, small and centred, in its own row above the open player. */
+.player-clock {
+	position: absolute;
+	top: 5px;
+	left: 0;
+	right: 0;
+	text-align: center;
+	font-size: 12px;
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--bloom-text-muted, rgba(255, 255, 255, 0.65));
+	pointer-events: none;
 }

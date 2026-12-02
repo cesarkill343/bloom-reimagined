@@ -75,28 +75,155 @@ impl HotCornerDwell {
     }
 }
 
-/// Shows the desktop, or brings the windows back, like Win+D. COM can't run in
-/// the mouse hook, so this always works on a thread of its own.
+#[derive(Debug, PartialEq, Eq)]
+pub enum DesktopStep {
+    /// Minimize these windows (top of the Z-order first) and remember them.
+    Minimize(Vec<isize>),
+    /// Bring these remembered windows back (top first).
+    Restore(Vec<isize>),
+    Nothing,
+}
+
+/// What one press of "show desktop" does. `saved` are the windows the last
+/// press minimized, `open_now` the app windows on screen now, both top first.
+/// With the desktop still clear, the saved windows come back. If something
+/// was opened meanwhile, it is cleared away too and remembered with the rest.
+pub fn plan_toggle(
+    saved: &[isize],
+    still_minimized: impl Fn(isize) -> bool,
+    open_now: &[isize],
+) -> DesktopStep {
+    let waiting: Vec<isize> = saved
+        .iter()
+        .copied()
+        .filter(|&w| still_minimized(w))
+        .collect();
+    if !open_now.is_empty() {
+        let mut all = open_now.to_vec();
+        all.extend(waiting.into_iter().filter(|w| !open_now.contains(w)));
+        return DesktopStep::Minimize(all);
+    }
+    if waiting.is_empty() {
+        DesktopStep::Nothing
+    } else {
+        DesktopStep::Restore(waiting)
+    }
+}
+
+/// The windows the last "show desktop" minimized, top first.
+static SAVED_WINDOWS: Mutex<Vec<isize>> = Mutex::new(Vec::new());
+
+/// Shows the desktop, or brings the windows back, like Win+D. Windows' own
+/// `ToggleDesktop` keeps that state on the taskbar Bloom hides, so it only
+/// ever shows the desktop; Bloom remembers the windows itself instead. Never
+/// runs in the mouse hook: always on a thread of its own.
 pub fn toggle_desktop_async() {
     if crate::state::SHUTTING_DOWN.load(Ordering::Relaxed) {
         return;
     }
     std::thread::spawn(|| unsafe {
-        use windows::Win32::System::Com::{
-            CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER,
-            COINIT_APARTMENTTHREADED,
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            BringWindowToTop, IsIconic, IsWindow, SetForegroundWindow, ShowWindow, SW_RESTORE,
+            SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
         };
-        use windows::Win32::UI::Shell::{IShellDispatch4, Shell};
-        let inited = CoInitializeEx(None, COINIT_APARTMENTTHREADED).is_ok();
-        if let Ok(shell) =
-            CoCreateInstance::<_, IShellDispatch4>(&Shell, None, CLSCTX_INPROC_SERVER)
-        {
-            let _ = shell.ToggleDesktop();
-        }
-        if inited {
-            CoUninitialize();
+        let Ok(mut saved) = SAVED_WINDOWS.lock() else {
+            return;
+        };
+        let open_now = app_windows_on_screen();
+        let step = plan_toggle(
+            &saved,
+            |w| {
+                let h = HWND(w as *mut _);
+                IsWindow(Some(h)).as_bool() && IsIconic(h).as_bool()
+            },
+            &open_now,
+        );
+        match step {
+            DesktopStep::Minimize(windows) => {
+                for &w in &windows {
+                    let h = HWND(w as *mut _);
+                    if !IsIconic(h).as_bool() {
+                        let _ = ShowWindow(h, SW_SHOWMINNOACTIVE);
+                    }
+                }
+                *saved = windows;
+            }
+            DesktopStep::Restore(windows) => {
+                // Bottom first, so each restore lands above the last and the
+                // window that was in front ends up in front again.
+                for &w in windows.iter().skip(1).rev() {
+                    let _ = ShowWindow(HWND(w as *mut _), SW_SHOWNOACTIVATE);
+                }
+                let top = HWND(windows[0] as *mut _);
+                let _ = ShowWindow(top, SW_RESTORE);
+                if !SetForegroundWindow(top).as_bool() {
+                    let _ = BringWindowToTop(top);
+                }
+                saved.clear();
+            }
+            DesktopStep::Nothing => saved.clear(),
         }
     });
+}
+
+/// App windows on screen, top of the Z-order first: what the taskbar would
+/// list and Win+D would hide. Leaves out Bloom's own windows, tool windows,
+/// owned popups, cloaked (other virtual desktop, suspended UWP) and minimized
+/// ones, and the desktop and taskbars.
+fn app_windows_on_screen() -> Vec<isize> {
+    use windows::core::BOOL;
+    use windows::Win32::Foundation::{HWND, LPARAM};
+    use windows::Win32::Graphics::Dwm::{DwmGetWindowAttribute, DWMWA_CLOAKED};
+    use windows::Win32::UI::WindowsAndMessaging::{
+        EnumWindows, GetClassNameW, GetWindow, GetWindowLongW, GetWindowTextLengthW,
+        GetWindowThreadProcessId, IsIconic, IsWindowVisible, GWL_EXSTYLE, GW_OWNER,
+        WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+    };
+
+    unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
+        let out = &mut *(lparam.0 as *mut Vec<isize>);
+        if !IsWindowVisible(hwnd).as_bool() || IsIconic(hwnd).as_bool() {
+            return BOOL(1);
+        }
+        let ex = GetWindowLongW(hwnd, GWL_EXSTYLE) as u32;
+        let owned = GetWindow(hwnd, GW_OWNER).is_ok_and(|o| !o.is_invalid());
+        if ex & WS_EX_TOOLWINDOW.0 != 0 || (owned && ex & WS_EX_APPWINDOW.0 == 0) {
+            return BOOL(1);
+        }
+        let mut cloaked = 0u32;
+        let _ = DwmGetWindowAttribute(
+            hwnd,
+            DWMWA_CLOAKED,
+            &mut cloaked as *mut u32 as *mut _,
+            std::mem::size_of::<u32>() as u32,
+        );
+        if cloaked != 0 || GetWindowTextLengthW(hwnd) == 0 {
+            return BOOL(1);
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(hwnd, Some(&mut pid));
+        if pid == std::process::id() {
+            return BOOL(1);
+        }
+        let mut class = [0u16; 64];
+        let len = GetClassNameW(hwnd, &mut class) as usize;
+        let class = String::from_utf16_lossy(&class[..len]);
+        if matches!(
+            class.as_str(),
+            "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd"
+        ) {
+            return BOOL(1);
+        }
+        out.push(hwnd.0 as isize);
+        BOOL(1)
+    }
+
+    let mut found: Vec<isize> = Vec::new();
+    unsafe {
+        let _ = EnumWindows(Some(collect), LPARAM(&mut found as *mut _ as isize));
+    }
+    found
 }
 
 #[tauri::command]
@@ -248,6 +375,36 @@ mod tests {
         assert!(!d.update(false, false, 2100));
         assert!(!d.update(true, false, 2200));
         assert!(d.update(true, false, 2500));
+    }
+
+    #[test]
+    fn desktop_shown_then_restored_in_order() {
+        // Nothing saved: the open windows (top first) are minimized and saved.
+        assert_eq!(
+            plan_toggle(&[], |_| false, &[3, 1, 2]),
+            DesktopStep::Minimize(vec![3, 1, 2])
+        );
+        // Desktop still clear: the saved windows still minimized come back.
+        assert_eq!(
+            plan_toggle(&[3, 1, 2], |w| w != 1, &[]),
+            DesktopStep::Restore(vec![3, 2])
+        );
+    }
+
+    #[test]
+    fn a_window_opened_meanwhile_is_cleared_too() {
+        // Back on the desktop the user opened 9: the corner clears it as well,
+        // and the next visit brings back 9 and the older windows.
+        assert_eq!(
+            plan_toggle(&[3, 2], |_| true, &[9]),
+            DesktopStep::Minimize(vec![9, 3, 2])
+        );
+    }
+
+    #[test]
+    fn nothing_open_and_nothing_saved_does_nothing() {
+        assert_eq!(plan_toggle(&[], |_| true, &[]), DesktopStep::Nothing);
+        assert_eq!(plan_toggle(&[4], |_| false, &[]), DesktopStep::Nothing);
     }
 
     #[test]

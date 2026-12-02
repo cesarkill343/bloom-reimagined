@@ -1348,6 +1348,9 @@ fn click_through_style(style: u32, ignore: bool) -> u32 {
 /// This helper uses the raw Win32 call with the correct flags and re-stamps
 /// `WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW` to prevent both problems.
 pub fn re_assert_topmost(hwnd: HWND) {
+    if crate::state::NATIVE_TRAY_MENU_SHOWN.load(std::sync::atomic::Ordering::Relaxed) {
+        return;
+    }
     unsafe {
         use windows::Win32::UI::WindowsAndMessaging::{
             GetWindowLongPtrW, SetWindowLongPtrW, SetWindowPos, GWL_EXSTYLE, HWND_TOPMOST,

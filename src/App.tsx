@@ -47,6 +47,9 @@ import { useConnectedDevices } from "./hooks/useConnectedDevices";
 import { AudioOutputPanel } from "./components/AudioOutputPanel";
 import { AudioOutputPill } from "./components/AudioOutputPill";
 import { isNotchHidden } from "./notchVisibility";
+import { goBack, recordMove } from "./panelHistory";
+import { SongTicker } from "./components/SongTicker";
+import { NowPlayingStrip } from "./components/NowPlayingStrip";
 import { isWiredAudio, usbArtFor, usbDisplayName, type UsbIdentity } from "./devices/usbArtFor";
 import type { DeviceArtKey } from "./devices/art";
 import {
@@ -55,9 +58,6 @@ import {
 	HardDrive,
 	ArrowUpDown,
 	BellRing,
-	Play,
-	Pause,
-	RotateCcw,
 	Megaphone,
 	Type,
 	X,
@@ -72,7 +72,8 @@ import {
 	Volume2,
 	SunDim,
 	SunMedium,
-	Sun
+	Sun,
+	ArrowLeft
 } from "lucide-react";
 
 /**
@@ -93,40 +94,17 @@ const asNotchPanel = (value: unknown): NotchPanel | null =>
 // The Connected devices panel grows with its list between these heights;
 // the maximum is the size the panel had before it grew to fit.
 const COMMAND_CENTER_WIDTH = 375;
-// The collapsed music pill while it names the song; long titles end in "…".
-const SONG_PILL_WIDTH = 300;
-// Wider while "Now playing:" leads, so the artist still fits.
-const SONG_PILL_FLASH_WIDTH = 400;
+// The collapsed music pill naming the song. Fixed: a title that doesn't fit
+// runs across it like an LED sign (SongTicker) instead of resizing the notch.
+const SONG_PILL_WIDTH = 440;
+// The "now playing" strip on top of the open Calendar and Command Center.
+const NOW_PLAYING_STRIP_HEIGHT = 40;
+// How long the notch stays after the pointer leaves, before its 800 ms grace.
+const NOTCH_LINGER_MS = 2200;
+// The row with the time above the open player.
+const PLAYER_CLOCK_HEIGHT = 22;
 const DEVICES_MIN_HEIGHT = 150;
 const DEVICES_MAX_HEIGHT = 300;
-
-// Pomodoro timer limit.
-const MAX_TIMER_SECONDS = 180 * 60;
-
-// Accept both mm:ss and compact digits ("130" -> 1:30).
-const timerDigitsToSeconds = (value: string): number | null => {
-	if (!/^\d{1,5}$/.test(value) && !/^\d{1,3}:\d{1,2}$/.test(value)) return null;
-	const [minutes, seconds] = value.includes(":")
-		? value.split(":")
-		: [value.slice(0, -2) || "0", value.slice(-2)];
-	const secs = Number(seconds);
-	const total = Number(minutes) * 60 + secs;
-	return secs < 60 && total > 0 && total <= MAX_TIMER_SECONDS ? total : null;
-};
-
-const timerSecondsToDigits = (seconds: number): string => {
-	const mins = Math.floor(seconds / 60);
-	const secs = seconds % 60;
-	return `${mins}${secs.toString().padStart(2, "0")}`.replace(/^0+(?=\d)/, "");
-};
-
-const formatTimerDigits = (digits: string): string => {
-	digits = digits.replace(/\D/g, "");
-	if (!digits) return "0:00";
-	const secs = digits.slice(-2).padStart(2, "0");
-	const mins = parseInt(digits.slice(0, -2) || "0", 10);
-	return `${mins}:${secs}`;
-};
 
 // Completion chime for the Pomodoro timer. Synthesized with the Web Audio API
 // so no audio asset is needed; created on the Start click so the webview's
@@ -365,34 +343,6 @@ export const Visualizer = memo(function Visualizer({
 	);
 });
 
-// Odometer-style digit for the timer clock. When the value changes the old
-// digit rolls up and out while the new one rolls in from below with a slight
-// 3D tilt — no card chrome, just the numerals.
-const RollDigit = memo(function RollDigit({
-	value,
-	compact = false
-}: {
-	value: string;
-	compact?: boolean;
-}) {
-	return (
-		<span className={`roll-digit ${compact ? "compact" : ""}`}>
-			<AnimatePresence initial={false}>
-				<motion.span
-					key={value}
-					className="roll-num"
-					initial={{ y: "72%", rotateX: -50, opacity: 0 }}
-					animate={{ y: "0%", rotateX: 0, opacity: 1 }}
-					exit={{ y: "-72%", rotateX: 50, opacity: 0 }}
-					transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-				>
-					{value}
-				</motion.span>
-			</AnimatePresence>
-		</span>
-	);
-});
-
 interface MediaInfo {
 	title: string;
 	artist: string;
@@ -440,6 +390,17 @@ type BloomMode =
 	| "bluetooth"
 	| "devices"
 	| "device";
+
+// Panels the notch's back button can return to: the ones a person opens and
+// moves between, not alerts or the collapsed pill.
+const BACKABLE_PANELS: BloomMode[] = [
+	"calendar",
+	"command-center",
+	"devices",
+	"music",
+	"bluetooth",
+	"wifi"
+];
 
 // A device that just connected or disconnected, shown briefly in the pill.
 interface DeviceAlert {
@@ -610,6 +571,15 @@ function App() {
 	}, []);
 
 	const [time, setTime] = useState("");
+	// The open calendar's big clock: today's date under it, in the system's language.
+	const bigClockDate = (() => {
+		const text = new Date().toLocaleDateString(undefined, {
+			weekday: "long",
+			day: "numeric",
+			month: "long"
+		});
+		return text.charAt(0).toUpperCase() + text.slice(1);
+	})();
 	const [isHovered, setIsHovered] = useState(false);
 	// Expanded into a panel by a click. Hover alone only peeks.
 	const [isOpen, setIsOpen] = useState(false);
@@ -830,6 +800,33 @@ function App() {
 	}, [isExpanded]);
 	const [startupAnimating, setStartupAnimating] = useState(false);
 	const [bloomMode, setBloomMode] = useState<BloomMode>("status");
+	// Back button: the panels this open notch came through, newest last.
+	// Bluetooth and Wi-Fi bring their own back button.
+	const [panelHistory, setPanelHistory] = useState<BloomMode[]>([]);
+	const lastPanelRef = useRef<BloomMode | null>(null);
+	const goingBackRef = useRef(false);
+	useEffect(() => {
+		if (!isOpen) {
+			setPanelHistory([]);
+			lastPanelRef.current = null;
+			return;
+		}
+		if (!BACKABLE_PANELS.includes(bloomMode)) return;
+		const previous = lastPanelRef.current;
+		lastPanelRef.current = bloomMode;
+		if (goingBackRef.current) {
+			goingBackRef.current = false;
+			return;
+		}
+		if (previous) setPanelHistory((h) => recordMove(h, previous, bloomMode));
+	}, [bloomMode, isOpen]);
+	const handleBack = () => {
+		const { target, history } = goBack(panelHistory);
+		goingBackRef.current = true;
+		setPanelHistory(history);
+		// Opened straight into the player: back is the panel a click opens.
+		setBloomMode(target ?? openingPanel());
+	};
 	const agentAlerts = useAgentAlerts(
 		windowLabel === "main",
 		!isReady ||
@@ -1293,7 +1290,7 @@ function App() {
 		// the webview still thinks the pointer is inside the notch (it cannot
 		// receive the mouseleave once the window is click-through).
 		const unlistenNotchPointerLeft = listen("notch-pointer-left", () => {
-			releaseNotchHover();
+			scheduleNotchRelease();
 		});
 
 		return () => {
@@ -1686,6 +1683,22 @@ function App() {
 	// Shared hover-release, called on DOM hover end and when the backend
 	// reports the pointer left the (now click-through) notch window. Closes an
 	// open notch, remembering its panel, and returns to the resting mode.
+	// The notch lingers after the pointer leaves, so a slip of the mouse doesn't
+	// close a panel being read. With the 800 ms grace after it, ~3 s in all.
+	const releaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+	const cancelNotchRelease = () => {
+		if (releaseTimerRef.current) clearTimeout(releaseTimerRef.current);
+		releaseTimerRef.current = null;
+	};
+	const scheduleNotchRelease = () => {
+		cancelNotchRelease();
+		// The backend only needs to know the pointer left; the notch stays.
+		setIsNotchHovered(false);
+		releaseTimerRef.current = setTimeout(() => {
+			releaseTimerRef.current = null;
+			releaseNotchHover();
+		}, NOTCH_LINGER_MS);
+	};
 	const releaseNotchHover = () => {
 		// A view being typed into (a Wi-Fi password) keeps the notch open; the
 		// release happens once it lets go, if the pointer is still away.
@@ -2007,11 +2020,6 @@ function App() {
 	const [isTimerRunning, setIsTimerRunning] = useState(false);
 	const [isTimerFinished, setIsTimerFinished] = useState(false);
 	const [isEditingTimer, setIsEditingTimer] = useState(false);
-	const [timerEditDigits, setTimerEditDigits] = useState("");
-	const [lastDurationSeconds, setLastDurationSeconds] = useState(() => {
-		const stored = parseInt(localStorage.getItem("bloom-timer-last-duration") || "", 10);
-		return Number.isFinite(stored) && stored > 0 ? stored : 25 * 60;
-	});
 	const timerInputRef = useRef<HTMLInputElement>(null);
 	const timerEditActiveRef = useRef(false);
 	const timerIntervalRef = useRef<any>(null);
@@ -2023,18 +2031,6 @@ function App() {
 		return `${mins}:${secs.toString().padStart(2, "0")}`;
 	};
 
-	const startTimer = (seconds: number) => {
-		// Unlock audio here (user gesture) so the completion chime can play later.
-		getTimerChimeCtx();
-		timerEditActiveRef.current = false;
-		setIsEditingTimer(false);
-		setTimerSeconds(seconds);
-		setLastDurationSeconds(seconds);
-		localStorage.setItem("bloom-timer-last-duration", String(seconds));
-		setIsTimerRunning(true);
-		setIsTimerFinished(false);
-	};
-
 	const resetTimer = () => {
 		timerEditActiveRef.current = false;
 		setIsEditingTimer(false);
@@ -2042,52 +2038,6 @@ function App() {
 		setTimerSeconds(0);
 		setIsTimerFinished(false);
 	};
-
-	// Idle/finished play restarts the last duration; paused play resumes.
-	const handlePrimaryTimerAction = () => {
-		if (isEditingTimer) {
-			commitTimerEdit(true);
-		} else if (isTimerRunning) {
-			setIsTimerRunning(false);
-		} else if (timerSeconds > 0) {
-			getTimerChimeCtx();
-			setIsTimerRunning(true);
-		} else {
-			startTimer(lastDurationSeconds);
-		}
-	};
-
-	// Keep raw digits in the input; the clock adds the colon without moving the caret.
-	const beginTimerEdit = () => {
-		if (isTimerRunning || isEditingTimer) return;
-		if (isTimerFinished) resetTimer();
-		const base = timerSeconds > 0 ? timerSeconds : lastDurationSeconds;
-		setTimerEditDigits(timerSecondsToDigits(base));
-		timerEditActiveRef.current = true;
-		setIsEditingTimer(true);
-	};
-
-	const commitTimerEdit = (start: boolean) => {
-		if (!timerEditActiveRef.current) return;
-		const total = timerDigitsToSeconds(timerEditDigits);
-		if (total === null && start) {
-			timerInputRef.current?.focus();
-			return;
-		}
-		timerEditActiveRef.current = false;
-		setIsEditingTimer(false);
-		if (total === null) return;
-		const base = timerSeconds > 0 ? timerSeconds : lastDurationSeconds;
-		// A tap that changes nothing (e.g. paused timer) must not reset the state.
-		if (!start && total === base) return;
-		localStorage.setItem("bloom-timer-last-duration", String(total));
-		setLastDurationSeconds(total);
-		setTimerSeconds(total);
-		setIsTimerRunning(start);
-		setIsTimerFinished(false);
-		if (start) getTimerChimeCtx();
-	};
-
 	useEffect(() => {
 		if (isEditingTimer) {
 			// The notch uses WS_EX_NOACTIVATE: DOM focus alone cannot receive typing.
@@ -2105,52 +2055,6 @@ function App() {
 			};
 		}
 	}, [isEditingTimer]);
-
-	const timerEditValid = timerDigitsToSeconds(timerEditDigits) !== null;
-
-	const timerState: "idle" | "running" | "paused" | "finished" = isEditingTimer
-		? "idle"
-		: isTimerFinished
-			? "finished"
-			: isTimerRunning
-				? "running"
-				: timerSeconds > 0
-					? "paused"
-					: "idle";
-	const timerDisplaySeconds =
-		timerSeconds > 0 || isTimerFinished ? timerSeconds : lastDurationSeconds;
-	const primaryTimerLabel = isTimerRunning
-		? t("notch.calendar.pause")
-		: timerSeconds > 0
-			? t("notch.calendar.resume")
-			: isTimerFinished
-				? t("notch.calendar.restart")
-				: t("notch.calendar.start");
-	const timerEndTime =
-		timerSeconds > 0 && !isTimerFinished
-			? new Date(Date.now() + timerSeconds * 1000).toLocaleTimeString(getLocale(), {
-					hour: "2-digit",
-					minute: "2-digit",
-					hour12: !timeFormat24h
-				})
-			: null;
-
-	// Split the display time into individual flip-clock digits. Keys are counted
-	// from the right so existing digits keep their identity when minutes grow
-	// from two digits to three. The editor occupies the same clock row.
-	const clockText = isEditingTimer
-		? formatTimerDigits(timerEditDigits)
-		: formatTimerTime(timerDisplaySeconds);
-	const [clockMinutesText, clockSecondsText] = clockText.split(":");
-	const clockMinutesPadded = clockMinutesText.padStart(2, "0");
-	const clockCompact = clockMinutesPadded.length > 2;
-	const minuteDigitItems = clockMinutesPadded
-		.split("")
-		.map((digit, i, arr) => ({ digit, key: `m${arr.length - i}` }));
-	const secondDigitItems = clockSecondsText
-		.split("")
-		.map((digit, i, arr) => ({ digit, key: `s${arr.length - i}` }));
-
 	useEffect(() => {
 		if (isTimerRunning && timerSeconds > 0) {
 			timerIntervalRef.current = setInterval(() => {
@@ -3109,6 +3013,20 @@ function App() {
 	const isMusicMode = mediaInfo.has_media && bloomMode === "music" && settingsMusicModeEnabled;
 	// The collapsed music activity names the song, in place of the clock.
 	const showSongPill = isMusicMode && !isOpen && !!mediaInfo.title;
+	const showNowPlayingStrip =
+		isOpen &&
+		settingsMusicModeEnabled &&
+		mediaInfo.has_media &&
+		!!mediaInfo.title &&
+		(bloomMode === "calendar" || bloomMode === "command-center");
+	const stripHeight = showNowPlayingStrip ? NOW_PLAYING_STRIP_HEIGHT : 0;
+	const songTextContent = (
+		<>
+			{nowPlayingFlash && <span className="now-playing-label">{t("notch.music.nowPlaying")}</span>}
+			<span className="now-playing-title">{mediaInfo.title}</span>
+			{mediaInfo.artist && <span className="now-playing-artist"> — {mediaInfo.artist}</span>}
+		</>
+	);
 	// A media session remains reachable on hover after its activity fades, or
 	// whenever the compact music display is disabled.
 	const showMusicOnStatusHover =
@@ -3144,7 +3062,7 @@ function App() {
 		if (isMusicMode && isOpen) return mediaLayout === "compact" ? 300 : 340;
 		if ((showPowerPulse || showLowBatteryPulse || showUpdatePulse) && !isHovered) return 200;
 
-		if (showSongPill) return nowPlayingFlash ? SONG_PILL_FLASH_WIDTH : SONG_PILL_WIDTH;
+		if (showSongPill) return SONG_PILL_WIDTH;
 
 		let w = 140 - clock24hTrim;
 		if (isMusicMode) {
@@ -3168,7 +3086,7 @@ function App() {
 		if (bloomMode === "device" && deviceAlert) return 76;
 		// Sized to the calendar's week-row count plus the timer's fixed content.
 		if (bloomMode === "calendar")
-			return 112 + calendarRows(calendarMonth, calendarMondayFirst) * 30;
+			return 112 + calendarRows(calendarMonth, calendarMondayFirst) * 30 + stripHeight;
 		// Shelf expands on mode alone (no hover needed: there is no cursor
 		// hover during an OS drag) and is sized to exactly one row of tiles,
 		// plus room for the scrollbar once the tiles overflow it.
@@ -3176,7 +3094,8 @@ function App() {
 			if (shelfItems.length === 0) return 130;
 			return shelfOverflowing ? 190 : 176;
 		}
-		if (bloomMode === "command-center") return isOpen ? 230 : 36;
+		// One row of pills (Audio output, Bluetooth) above the buttons and sliders.
+		if (bloomMode === "command-center") return isOpen ? 186 + stripHeight : 36;
 		if (bloomMode === "devices") {
 			return devicesPanelHeight;
 		}
@@ -3184,7 +3103,9 @@ function App() {
 		if (bloomMode === "status") return 36;
 		if (isMusicMode && isOpen) {
 			const hasProgressBar = (mediaInfo.duration_ms ?? 0) > 0;
-			let h = mediaLayout === "compact" ? (hasProgressBar ? 132 : 116) : 120;
+			// + the clock row above the player.
+			let h =
+				(mediaLayout === "compact" ? (hasProgressBar ? 132 : 116) : 120) + PLAYER_CLOCK_HEIGHT;
 			if (mediaLayout === "compact") {
 				if (compactVolumeExpanded) h += 36;
 			}
@@ -3304,12 +3225,13 @@ function App() {
 						if (!isOpen) openNotch(openingPanel());
 					}}
 					onHoverStart={() => {
+						cancelNotchRelease();
 						releaseDeferredRef.current = false;
 						if (!agentAlert) setIsHovered(true);
 						// Hovering the shelf cancels its post-drop auto-close.
 						if (bloomMode === "shelf") clearShelfCollapse();
 					}}
-					onHoverEnd={releaseNotchHover}
+					onHoverEnd={scheduleNotchRelease}
 					style={{ originY: 0 }}
 					transition={{
 						width: { type: "spring", stiffness: 400, damping: 31 },
@@ -3361,15 +3283,18 @@ function App() {
 								animate={{ opacity: 1 }}
 								exit={{ opacity: 0 }}
 								transition={{ duration: 0.1 }}
-								style={{
-									width: "100%",
-									height: "100%",
-									display: "flex",
-									flexDirection: "column",
-									alignItems: "center",
-									position: "relative",
-									borderRadius: "inherit"
-								}}
+								style={
+									{
+										width: "100%",
+										height: "100%",
+										display: "flex",
+										flexDirection: "column",
+										alignItems: "center",
+										position: "relative",
+										borderRadius: "inherit",
+										"--now-playing-strip": `${stripHeight}px`
+									} as React.CSSProperties
+								}
 							>
 								<AudioOutputPanel
 									open={audioPickerOpen}
@@ -3377,6 +3302,19 @@ function App() {
 									volume={displayVolume}
 									onVolumeChange={handleVolumeChange}
 								/>
+								<AnimatePresence>
+									{showNowPlayingStrip && (
+										<NowPlayingStrip
+											key="now-playing-strip"
+											title={mediaInfo.title}
+											artist={mediaInfo.artist}
+											artUrl={settingsAlbumArtEnabled ? albumArtUrl : null}
+											isPlaying={isPlaying}
+											onTogglePlay={togglePlayPause}
+											onOpenPlayer={() => setBloomMode("music")}
+										/>
+									)}
+								</AnimatePresence>
 								{/* Faster Waiting Transition Area */}
 								<AnimatePresence mode="wait">
 									{isOpen && isMusicMode && !isCalendarMode ? (
@@ -3387,7 +3325,9 @@ function App() {
 											animate={{ opacity: 1, scale: 1 }}
 											exit={{ opacity: 0, scale: 0.98, transition: { duration: 0.1 } }}
 											transition={{ type: "spring", stiffness: 500, damping: 30 }}
+											style={{ paddingTop: PLAYER_CLOCK_HEIGHT }}
 										>
+											<div className="player-clock">{time}</div>
 											{mediaLayout === "compact" ? (
 												<CompactMediaPlayer
 													mediaInfo={mediaInfo}
@@ -3398,6 +3338,7 @@ function App() {
 													volumeExpanded={compactVolumeExpanded}
 													onVolumeExpandedChange={setCompactVolumeExpanded}
 													onOpenAudioOutputs={() => setAudioPickerOpen((v) => !v)}
+													onBack={handleBack}
 													onTogglePlayPause={togglePlayPause}
 													onVolumeChange={handleVolumeChange}
 													prevFront={prevFront}
@@ -3473,6 +3414,19 @@ function App() {
 
 													<div className="metadata-controls-section-middle">
 														<div className="track-header-row">
+															{/* The player has no panel arrows: back returns to where it was opened from. */}
+															<motion.button
+																className="player-back-inline"
+																whileTap={{ scale: 0.88 }}
+																aria-label={t("notch.back")}
+																title={t("notch.back")}
+																onClick={(e) => {
+																	e.stopPropagation();
+																	handleBack();
+																}}
+															>
+																<ArrowLeft size={16} strokeWidth={2.25} />
+															</motion.button>
 															<div className="track-info-middle">
 																<TitleMarquee title={mediaInfo.title} />
 																<span className="premium-artist">{mediaInfo.artist}</span>
@@ -3772,22 +3726,13 @@ function App() {
 																	)}
 																</AnimatePresence>
 																{showSongPill && (
-																	<div
-																		className="now-playing-text"
-																		title={`${mediaInfo.title} — ${mediaInfo.artist}`}
-																	>
-																		{nowPlayingFlash && (
-																			<span className="now-playing-label">
-																				{t("notch.music.nowPlaying")}
-																			</span>
-																		)}
-																		<span className="now-playing-title">{mediaInfo.title}</span>
-																		{mediaInfo.artist && (
-																			<span className="now-playing-artist">
-																				{" "}
-																				— {mediaInfo.artist}
-																			</span>
-																		)}
+																	<div className="now-playing-text">
+																		<SongTicker
+																			key={`${mediaInfo.title}|${mediaInfo.artist}|${nowPlayingFlash}`}
+																			title={`${mediaInfo.title} — ${mediaInfo.artist}`}
+																		>
+																			{songTextContent}
+																		</SongTicker>
 																	</div>
 																)}
 																<div
@@ -4346,111 +4291,9 @@ function App() {
 												/>
 											</div>
 
-											<div className="timer-column">
-												<div className={`timer-section-new state-${timerState}`}>
-													<div className="timer-main">
-														<div className="timer-status">
-															{isEditingTimer
-																? t("ui.app.typeToSetDuration")
-																: isTimerFinished
-																	? t("notch.calendar.timesUp")
-																	: timerEndTime
-																		? t(
-																				timerState === "paused"
-																					? "notch.calendar.pausedEndsAt"
-																					: "notch.calendar.endsAt",
-																				{ time: timerEndTime }
-																			)
-																		: t("notch.calendar.clickToEdit")}
-														</div>
-
-														<div className={`timer-clock-row ${isEditingTimer ? "editing" : ""}`}>
-															<div
-																className={`timer-clock ${isEditingTimer && !timerEditValid ? "invalid" : ""}`}
-																onClick={beginTimerEdit}
-																title={
-																	isTimerRunning
-																		? undefined
-																		: t("notch.calendar.clickToSetDuration")
-																}
-															>
-																{minuteDigitItems.map(({ digit, key }) => (
-																	<RollDigit key={key} value={digit} compact={clockCompact} />
-																))}
-																<span className="timer-colon">:</span>
-																{secondDigitItems.map(({ digit, key }) => (
-																	<RollDigit key={key} value={digit} compact={clockCompact} />
-																))}
-															</div>
-															<span className="timer-edit-underline" aria-hidden="true" />
-															{isEditingTimer && (
-																<input
-																	ref={timerInputRef}
-																	className="timer-edit-input"
-																	type="text"
-																	inputMode="numeric"
-																	aria-label={t(
-																		"ui.app.setTimerDurationAsMinutesAndSecondsForExample1230"
-																	)}
-																	maxLength={5}
-																	aria-invalid={!timerEditValid}
-																	value={timerEditDigits}
-																	onChange={(e) =>
-																		setTimerEditDigits(
-																			e.target.value.replace(/\D/g, "").slice(0, 5)
-																		)
-																	}
-																	onKeyDown={(e) => {
-																		if (e.key === "Enter") commitTimerEdit(true);
-																		if (e.key === "Escape") {
-																			timerEditActiveRef.current = false;
-																			setIsEditingTimer(false);
-																		}
-																	}}
-																	onBlur={() => commitTimerEdit(false)}
-																	onWheel={(e) => e.stopPropagation()}
-																/>
-															)}
-														</div>
-													</div>
-
-													<div className="timer-controls-row">
-														<span className="timer-controls-spacer" aria-hidden="true" />
-														<button
-															onClick={handlePrimaryTimerAction}
-															onMouseDown={(e) => e.preventDefault()}
-															className="timer-btn-play"
-															title={primaryTimerLabel}
-														>
-															{isTimerRunning ? (
-																<Pause size={14} strokeWidth={2} fill="currentColor" />
-															) : (
-																<Play size={14} strokeWidth={2} fill="currentColor" />
-															)}
-															<span>{primaryTimerLabel}</span>
-														</button>
-														<button
-															onClick={resetTimer}
-															className="timer-btn-reset"
-															disabled={timerSeconds === 0 && !isTimerFinished}
-															title={t("notch.calendar.reset")}
-														>
-															<RotateCcw size={14} strokeWidth={2.5} />
-														</button>
-													</div>
-
-													<div className="timer-preset-group">
-														{[5, 15, 25, 50].map((mins) => (
-															<button
-																key={mins}
-																onClick={() => startTimer(mins * 60)}
-																className={`timer-preset-segment ${lastDurationSeconds === mins * 60 && !isTimerFinished ? "active" : ""}`}
-															>
-																{t("notch.calendar.presetMinutes", { count: mins })}
-															</button>
-														))}
-													</div>
-												</div>
+											<div className="timer-column big-clock-column">
+												<div className="big-clock-time">{time}</div>
+												<div className="big-clock-date">{bigClockDate}</div>
 											</div>
 										</motion.div>
 									)}

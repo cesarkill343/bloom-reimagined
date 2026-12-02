@@ -12,6 +12,9 @@ import { reloadIfMirrorWasStale } from "./hooks/settingsMirror";
 import { dockOverlapSpan } from "./dockGeometry";
 import { parseDesktopCornerMode, type DesktopCornerMode } from "./desktopCorner";
 import { DesktopCornerButton } from "./components/DesktopCornerButton";
+import { Activity } from "lucide-react";
+import { DockTrayZone } from "./components/DockTrayZone";
+import { trayZoneApps } from "./dockTray";
 
 import {
 	canMatchByProgram,
@@ -230,6 +233,24 @@ const Dock = memo(function Dock() {
 	const [systemVisible, setIsVisible] = useState(true);
 	const [shellInteraction, setShellInteraction] = useState(false);
 	const isVisible = systemVisible || shellInteraction;
+	// Tray zone at the end of the dock (bloom-dock-tray-enabled, on by default).
+	const [dockTrayEnabled, setDockTrayEnabled] = useState(
+		() => localStorage.getItem("bloom-dock-tray-enabled") !== "false"
+	);
+	const [trayZone, setTrayZone] = useState<TrayApp[]>([]);
+	const [trayMenuOpen, setTrayMenuOpen] = useState(false);
+	// Windows' own Task Manager icon, for the fixed button beside Start.
+	const [taskManagerIcon, setTaskManagerIcon] = useState<string | null>(null);
+	useEffect(() => {
+		invoke<string | null>("get_app_icon", {
+			path: "C:\\Windows\\System32\\Taskmgr.exe",
+			name: null,
+			hwnd: null
+		})
+			.then(setTaskManagerIcon)
+			.catch(() => {});
+	}, []);
+	const trayMenuRef = useRef<HTMLDivElement>(null);
 	const [desktopCornerMode, setDesktopCornerMode] = useState<DesktopCornerMode>(() =>
 		parseDesktopCornerMode(localStorage.getItem("bloom-desktop-corner"))
 	);
@@ -284,7 +305,8 @@ const Dock = memo(function Dock() {
 
 	const isCurrentlyHovered = isDockHovered || isEdgeHovered;
 	const [interactionState, setInteractionState] = useState<"active" | "grace" | "none">("none");
-	const isAnyInteraction = isCurrentlyHovered || !!contextMenu || showAddPopup || nativeMenuOpen;
+	const isAnyInteraction =
+		isCurrentlyHovered || !!contextMenu || showAddPopup || nativeMenuOpen || trayMenuOpen;
 
 	const previewTimerRef = useRef<any>(null);
 	const isPreviewHoveredRef = useRef(false);
@@ -482,7 +504,11 @@ const Dock = memo(function Dock() {
 					// The backend keeps the pins' order; anything else means they
 					// changed meanwhile, and the refresh is stale.
 					if (refreshed.length !== prev.length) return prev;
-					const next = prev.map((a, i) => ({ ...a, name: refreshed[i].name, path: refreshed[i].path }));
+					const next = prev.map((a, i) => ({
+						...a,
+						name: refreshed[i].name,
+						path: refreshed[i].path
+					}));
 					if (!next.some((a, i) => a.name !== prev[i].name || a.path !== prev[i].path)) return prev;
 					next.forEach((a, i) => {
 						if (a.path !== prev[i].path) fetchIcon(a.path, a.name);
@@ -524,6 +550,7 @@ const Dock = memo(function Dock() {
 	useSettingsSync({
 		"bloom-dock-mode": setDockMode,
 		"bloom-desktop-corner": (v: unknown) => setDesktopCornerMode(parseDesktopCornerMode(v)),
+		"bloom-dock-tray-enabled": { set: setDockTrayEnabled, defaultValue: true },
 		"bloom-dock-preview-enabled": setDockPreviewEnabled,
 		"bloom-dock-show-background-apps": { set: setDockShowBackgroundApps, defaultValue: true },
 		"bloom-edge-shine-enabled": setEdgeShineEnabled,
@@ -594,6 +621,13 @@ const Dock = memo(function Dock() {
 			// Ignore responses that arrive out of order: an older poll must never
 			// overwrite a newer state, which would resurrect closed apps.
 			if (stopped || seq !== pollSeq) return;
+			setTrayZone((prev) => {
+				const next = trayZoneApps(tray);
+				const same =
+					prev.length === next.length &&
+					prev.every((a, i) => a.path === next[i].path && a.tray_ids[0] === next[i].tray_ids[0]);
+				return same ? prev : next;
+			});
 			const selected = selectDockTrayApps(windows, tray, observedTrayPathsRef.current, (app) =>
 				pinnedApps.some((pinned) =>
 					isSameApp(pinned, {
@@ -928,7 +962,9 @@ const Dock = memo(function Dock() {
 	const closeMenu = () => {
 		setContextMenu(null);
 		setActiveSubmenu(null);
-		invoke("set_menu_open", { open: false, rect: null }).catch(() => {});
+		// The tray menu stays open while an app's native menu is shown from it,
+		// and still needs its box to take clicks.
+		if (!trayMenuOpen) invoke("set_menu_open", { open: false, rect: null }).catch(() => {});
 	};
 
 	const closePopup = () => {
@@ -944,6 +980,7 @@ const Dock = memo(function Dock() {
 			setContextMenu(null);
 			setActiveSubmenu(null);
 			setShowAddPopup(false);
+			setTrayMenuOpen(false);
 		});
 		return () => {
 			unlisten.then((f) => f());
@@ -983,6 +1020,7 @@ const Dock = memo(function Dock() {
 			...measureElements([
 				[".preview-tooltip", 40],
 				[".context-menu", 34],
+				[".dock-tray-menu", 34],
 				[".submenu", 34],
 				[".dock-toast", 20]
 			])
@@ -1023,10 +1061,29 @@ const Dock = memo(function Dock() {
 				height: Math.round(r.height)
 			};
 			open = true;
+		} else if (trayMenuOpen && trayMenuRef.current) {
+			const r = trayMenuRef.current.getBoundingClientRect();
+			rect = {
+				x: Math.round(r.x),
+				y: Math.round(r.y),
+				width: Math.round(r.width),
+				height: Math.round(r.height)
+			};
+			open = true;
 		}
 
 		invoke("set_menu_open", { open, rect, scale: window.devicePixelRatio }).catch(() => {});
-	}, [contextMenu, menuPos, showAddPopup, pinnedApps, activeApps, activeSubmenu, scale]);
+	}, [
+		contextMenu,
+		menuPos,
+		showAddPopup,
+		pinnedApps,
+		activeApps,
+		activeSubmenu,
+		scale,
+		trayMenuOpen,
+		trayZone
+	]);
 
 	const dockItems = useMemo(() => {
 		const runningMap = new Map();
@@ -1355,7 +1412,9 @@ const Dock = memo(function Dock() {
 
 	return (
 		<div className={`dock-container ${isDragging ? "dragging" : ""}`} onClick={closeMenu}>
-			{desktopCornerMode === "button" && systemVisible && !isHidden && <DesktopCornerButton scale={scale} />}
+			{desktopCornerMode === "button" && systemVisible && !isHidden && (
+				<DesktopCornerButton scale={scale} />
+			)}
 			<div
 				style={{
 					width: "100%",
@@ -1414,7 +1473,11 @@ const Dock = memo(function Dock() {
 						scale: { duration: 0 }
 					}}
 					style={{ originX: 0.5, originY: 1, minWidth: 34 }}
-					onContextMenu={(e) => handleContextMenu(e, null)}
+					onContextMenu={(e) => {
+						// No menu on the dock's background; apps keep their own.
+						e.preventDefault();
+						e.stopPropagation();
+					}}
 				>
 					<EdgeSurface
 						edge="bottom"
@@ -1482,6 +1545,62 @@ const Dock = memo(function Dock() {
 										</motion.div>
 									</motion.div>
 								)}
+
+								{/* Task Manager: a fixed button beside Start. */}
+								<motion.div
+									key="task-manager"
+									initial={{ opacity: 0, scale: 0 }}
+									animate={{ opacity: 1, scale: 1 }}
+									transition={{
+										opacity: { duration: 0.15, delay: 0.15 },
+										scale: { type: "spring", stiffness: 400, damping: 25, delay: 0.15 }
+									}}
+									className="dock-icon-wrapper"
+									onContextMenu={(e) => {
+										e.stopPropagation();
+										e.preventDefault();
+									}}
+									onMouseEnter={() => setHoveredApp("task-manager")}
+									onMouseLeave={() => {
+										setHoveredApp(null);
+										setPressedApp(null);
+									}}
+								>
+									{(!dockPreviewEnabled || hoveredApp === "task-manager") && (
+										<div className="tooltip">{t("ui.dock.taskManager")}</div>
+									)}
+									<motion.div
+										className="dock-icon"
+										variants={iconVariants}
+										animate={
+											pressedApp === "task-manager"
+												? "tap"
+												: hoveredApp === "task-manager"
+													? "hover"
+													: "idle"
+										}
+										onPointerDown={() => setPressedApp("task-manager")}
+										onPointerUp={() => setPressedApp(null)}
+										onPointerCancel={() => setPressedApp(null)}
+										onClick={(e) => {
+											e.stopPropagation();
+											invoke("open_system_action", { action: "task-manager" }).catch(
+												showActionError
+											);
+										}}
+									>
+										{taskManagerIcon ? (
+											<img
+												src={taskManagerIcon}
+												alt={t("ui.dock.taskManager")}
+												className="bloom-icon-img"
+												draggable={false}
+											/>
+										) : (
+											<Activity size={22} strokeWidth={2} />
+										)}
+									</motion.div>
+								</motion.div>
 
 								{dockTaskView && (
 									<motion.div
@@ -1606,7 +1725,10 @@ const Dock = memo(function Dock() {
 																		<div
 																			key={prev.hwnd}
 																			className="preview-item"
-																			onClick={(e) => { e.stopPropagation(); invoke("focus_window", { hwnd: prev.hwnd }); }}
+																			onClick={(e) => {
+																				e.stopPropagation();
+																				invoke("focus_window", { hwnd: prev.hwnd });
+																			}}
 																		>
 																			<img
 																				src={prev.image}
@@ -1783,7 +1905,10 @@ const Dock = memo(function Dock() {
 																<div
 																	key={prev.hwnd}
 																	className="preview-item"
-																	onClick={(e) => { e.stopPropagation(); invoke("focus_window", { hwnd: prev.hwnd }); }}
+																	onClick={(e) => {
+																		e.stopPropagation();
+																		invoke("focus_window", { hwnd: prev.hwnd });
+																	}}
 																>
 																	<img
 																		src={prev.image}
@@ -1892,6 +2017,34 @@ const Dock = memo(function Dock() {
 											aria-orientation="vertical"
 										/>
 										{dockExtras.map((extra) => renderExtra(extra))}
+									</>
+								)}
+
+								{dockTrayEnabled && trayZone.length > 0 && (
+									<>
+										<div
+											className="dock-app-divider"
+											role="separator"
+											aria-orientation="vertical"
+										/>
+										<DockTrayZone
+											ref={trayMenuRef}
+											apps={trayZone}
+											open={trayMenuOpen}
+											onToggle={() => {
+												if (!trayMenuOpen) closeMenu();
+												setTrayMenuOpen((v) => !v);
+											}}
+											onActivate={(app) => {
+												setTrayMenuOpen(false);
+												invoke("activate_tray_icon", { trayId: app.tray_ids[0] }).catch(
+													showActionError
+												);
+											}}
+											onMenu={(trayId) => {
+												openTrayMenu(trayId);
+											}}
+										/>
 									</>
 								)}
 							</motion.div>

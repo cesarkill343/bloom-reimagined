@@ -632,6 +632,7 @@ export function FeaturePreview({ tab, settings, focus }: FeaturePreviewProps) {
 				"adaptive-mode": "dock",
 				"start-menu-icon": "dock",
 				"desktop-corner": "dock",
+				"dock-tray": "dock",
 				drives: "dock",
 				"recycle-bin": "dock",
 				"dock-extras": "dock"
