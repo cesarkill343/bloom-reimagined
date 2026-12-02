@@ -13,7 +13,7 @@
     "windows": [
       {
         "label": "main",
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --renderer-process-limit=1",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --renderer-process-limit=1 --disable-background-networking --disable-component-update --disable-sync --disable-extensions --no-pings",
         "title": "bloom",
         "width": 1920,
         "height": 420,
@@ -35,7 +35,7 @@
       },
       {
         "label": "settings",
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --renderer-process-limit=1",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --renderer-process-limit=1 --disable-background-networking --disable-component-update --disable-sync --disable-extensions --no-pings",
         "create": false,
         "title": "Settings",
         "url": "settings.html",
@@ -57,7 +57,7 @@
       },
       {
         "label": "overlay",
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --renderer-process-limit=1",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --renderer-process-limit=1 --disable-background-networking --disable-component-update --disable-sync --disable-extensions --no-pings",
         "title": "Overlay",
         "url": "overlay.html",
         "width": 1920,
@@ -79,7 +79,7 @@
       },
       {
         "label": "dock",
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --renderer-process-limit=1",
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --renderer-process-limit=1 --disable-background-networking --disable-component-update --disable-sync --disable-extensions --no-pings",
         "title": "Bloom Dock",
         "url": "dock.html",
         "width": 1920,

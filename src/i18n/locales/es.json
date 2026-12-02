@@ -146,7 +146,8 @@
 			"cpu": "CPU",
 			"ram": "RAM",
 			"disk": "Disco",
-			"net": "Red"
+			"net": "Red",
+			"internet": "Internet"
 		},
 		"overlays": {
 			"volume": "HUD de volumen",
@@ -233,6 +234,8 @@
 			"ramUsage": "Uso de RAM",
 			"freeDiskSpace": "Espacio libre en disco",
 			"networkSpeed": "Velocidad de red",
+			"internetConnected": "Con conexión a internet",
+			"internetDisconnected": "Sin conexión a internet",
 			"updateAvailable": "Actualización disponible",
 			"lowBattery": "Batería baja",
 			"charging": "Cargando",

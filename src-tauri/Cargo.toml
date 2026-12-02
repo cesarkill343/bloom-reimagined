@@ -68,6 +68,7 @@ windows = { version = "0.62", features = [
 	"Devices_Bluetooth_Advertisement",
 	"Devices_Bluetooth_Rfcomm",
 	"Networking",
+	"Networking_Connectivity",
 	"Networking_Sockets",
 	"Devices_Enumeration",
 	"Foundation_Collections",
@@ -96,3 +97,9 @@ tauri-plugin-drag = "2.1.1"
 tauri-plugin-dialog = "2"
 rustfft = "6"
 
+
+[profile.release]
+# Smaller binary: one codegen unit with LTO, symbols stripped.
+codegen-units = 1
+lto = true
+strip = true

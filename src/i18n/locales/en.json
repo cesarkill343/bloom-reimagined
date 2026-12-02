@@ -146,7 +146,8 @@
 			"cpu": "CPU",
 			"ram": "RAM",
 			"disk": "Disk",
-			"net": "Net"
+			"net": "Net",
+			"internet": "Internet"
 		},
 		"overlays": {
 			"volume": "Volume HUD",
@@ -234,6 +235,8 @@
 			"ramUsage": "RAM Usage",
 			"freeDiskSpace": "Free Disk Space",
 			"networkSpeed": "Network Speed",
+			"internetConnected": "Internet connected",
+			"internetDisconnected": "No internet connection",
 			"updateAvailable": "Update Available",
 			"lowBattery": "Low Battery",
 			"charging": "Charging",

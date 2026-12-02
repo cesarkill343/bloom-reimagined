@@ -10,6 +10,7 @@ use std::sync::{Mutex, OnceLock};
 use std::time::Duration;
 use tauri::{AppHandle, Emitter};
 use windows::core::{GUID, HSTRING, PCWSTR, PWSTR};
+use windows::Networking::Connectivity::{NetworkConnectivityLevel, NetworkInformation};
 use windows::Win32::Foundation::{ERROR_ACCESS_DENIED, HANDLE};
 use windows::Win32::NetworkManagement::WiFi::{
     dot11_BSS_type_infrastructure, wlan_connection_mode_profile,
@@ -482,6 +483,26 @@ pub async fn wifi_list_networks() -> Result<WifiNetworkList, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// A local-only network or a captive portal still waiting for a login is not
+/// internet; `None` = no network at all.
+fn reaches_internet(level: Option<NetworkConnectivityLevel>) -> bool {
+    level == Some(NetworkConnectivityLevel::InternetAccess)
+}
+
+/// Whether Windows reaches the internet, over cable or Wi-Fi.
+#[tauri::command]
+pub async fn has_internet() -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        reaches_internet(
+            NetworkInformation::GetInternetConnectionProfile()
+                .and_then(|profile| profile.GetNetworkConnectivityLevel())
+                .ok(),
+        )
+    })
+    .await
+    .map_err(|e| e.to_string())
+}
+
 /// Starts a fresh scan. Results arrive as a `wifi-changed` event.
 #[tauri::command]
 pub async fn wifi_scan() -> Result<(), String> {
@@ -673,6 +694,21 @@ pub fn wifi_open_settings(page: String) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_full_access_counts_as_internet() {
+        assert!(reaches_internet(Some(
+            NetworkConnectivityLevel::InternetAccess
+        )));
+        for level in [
+            NetworkConnectivityLevel::None,
+            NetworkConnectivityLevel::LocalAccess,
+            NetworkConnectivityLevel::ConstrainedInternetAccess,
+        ] {
+            assert!(!reaches_internet(Some(level)));
+        }
+        assert!(!reaches_internet(None));
+    }
 
     #[test]
     fn maps_security() {

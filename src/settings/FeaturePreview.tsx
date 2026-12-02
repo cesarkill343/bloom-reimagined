@@ -8,6 +8,7 @@ import {
 	ChevronDown,
 	CloudSun,
 	Cpu,
+	Globe,
 	HardDrive,
 	MemoryStick,
 	Music2,
@@ -196,6 +197,12 @@ function NotchPreview({
 				<span className="passive-feature settings-preview-widget" key={id}>
 					<ArrowUpDown size={12} />
 					{t("ui.featurePreview.1mb")}
+				</span>
+			);
+		if (id === "internet")
+			return (
+				<span className="passive-feature settings-preview-widget" key={id}>
+					<Globe size={12} />
 				</span>
 			);
 		return null;

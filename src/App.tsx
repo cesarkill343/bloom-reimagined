@@ -57,6 +57,8 @@ import {
 	MemoryStick,
 	HardDrive,
 	ArrowUpDown,
+	Globe,
+	GlobeOff,
 	BellRing,
 	Megaphone,
 	Type,
@@ -701,6 +703,7 @@ function App() {
 	const [diskSpace, setDiskSpace] = useState(0);
 	const [netUpSpeed, setNetUpSpeed] = useState(0);
 	const [netDownSpeed, setNetDownSpeed] = useState(0);
+	const [online, setOnline] = useState<boolean | null>(null);
 	const [statusWidgets, setStatusWidgets] = useState<WidgetConfig>({
 		left: ["weather"],
 		right: ["battery"]
@@ -2572,6 +2575,19 @@ function App() {
 		return () => clearInterval(interval);
 	}, []);
 
+	const internetWidgetPlaced = [...statusWidgets.left, ...statusWidgets.right].includes("internet");
+	useEffect(() => {
+		if (!internetWidgetPlaced) return;
+		const check = () => {
+			invoke<boolean>("has_internet")
+				.then(setOnline)
+				.catch((e) => console.warn("Internet:", e));
+		};
+		check();
+		const interval = setInterval(check, 3000);
+		return () => clearInterval(interval);
+	}, [internetWidgetPlaced]);
+
 	// Listen for brightness changes
 	useEffect(() => {
 		const unlisten = listen<{ brightness: number }>("brightness-change", (event) => {
@@ -2997,6 +3013,17 @@ function App() {
 							↑{formatBytes(netUpSpeed)} ↓{formatBytes(netDownSpeed)}
 						</span>
 					</>
+				);
+			case "internet":
+				if (online === null) return null;
+				return statusWidget(
+					"internet",
+					online ? t("notch.status.internetConnected") : t("notch.status.internetDisconnected"),
+					online ? (
+						<Globe size={12} strokeWidth={2} />
+					) : (
+						<GlobeOff size={12} strokeWidth={2} color="#f87171" />
+					)
 				);
 			default:
 				return null;

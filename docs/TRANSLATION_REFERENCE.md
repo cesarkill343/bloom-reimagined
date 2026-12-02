@@ -191,6 +191,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.widgets.ram` | RAM |
 | `settings.widgets.disk` | Disk |
 | `settings.widgets.net` | Net |
+| `settings.widgets.internet` | Internet |
 
 ## Settings → Overlays
 
@@ -304,6 +305,8 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.status.ramUsage` | RAM Usage |
 | `notch.status.freeDiskSpace` | Free Disk Space |
 | `notch.status.networkSpeed` | Network Speed |
+| `notch.status.internetConnected` | Internet connected |
+| `notch.status.internetDisconnected` | No internet connection |
 | `notch.status.updateAvailable` | Update Available |
 | `notch.status.lowBattery` | Low Battery |
 | `notch.status.charging` | Charging |
