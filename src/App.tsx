@@ -95,6 +95,8 @@ const asNotchPanel = (value: unknown): NotchPanel | null =>
 const COMMAND_CENTER_WIDTH = 375;
 // The collapsed music pill while it names the song; long titles end in "…".
 const SONG_PILL_WIDTH = 300;
+// Wider while "Now playing:" leads, so the artist still fits.
+const SONG_PILL_FLASH_WIDTH = 400;
 const DEVICES_MIN_HEIGHT = 150;
 const DEVICES_MAX_HEIGHT = 300;
 
@@ -3142,7 +3144,7 @@ function App() {
 		if (isMusicMode && isOpen) return mediaLayout === "compact" ? 300 : 340;
 		if ((showPowerPulse || showLowBatteryPulse || showUpdatePulse) && !isHovered) return 200;
 
-		if (showSongPill) return SONG_PILL_WIDTH;
+		if (showSongPill) return nowPlayingFlash ? SONG_PILL_FLASH_WIDTH : SONG_PILL_WIDTH;
 
 		let w = 140 - clock24hTrim;
 		if (isMusicMode) {
@@ -3372,6 +3374,8 @@ function App() {
 								<AudioOutputPanel
 									open={audioPickerOpen}
 									onClose={() => setAudioPickerOpen(false)}
+									volume={displayVolume}
+									onVolumeChange={handleVolumeChange}
 								/>
 								{/* Faster Waiting Transition Area */}
 								<AnimatePresence mode="wait">
@@ -3778,7 +3782,7 @@ function App() {
 																			</span>
 																		)}
 																		<span className="now-playing-title">{mediaInfo.title}</span>
-																		{!nowPlayingFlash && mediaInfo.artist && (
+																		{mediaInfo.artist && (
 																			<span className="now-playing-artist">
 																				{" "}
 																				— {mediaInfo.artist}

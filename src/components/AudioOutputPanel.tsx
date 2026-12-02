@@ -4,7 +4,9 @@ import { Check, Headset, Monitor, AudioLines } from "lucide-react";
 import { HeadphonesIcon, SpeakerIcon } from "../icons";
 import { useTranslation } from "../i18n";
 import { useAudioOutputs } from "../hooks/useAudioOutputs";
-import type { AudioOutput } from "../audioOutputs";
+import { batteryFor, shortOutputName, type AudioOutput } from "../audioOutputs";
+import { useConnectedDevices } from "../hooks/useConnectedDevices";
+import { VolumeHighIcon, VolumeLowIcon } from "../icons";
 import "./AudioOutputPanel.css";
 
 const SPRING = { type: "spring" as const, stiffness: 400, damping: 30, mass: 0.8 };
@@ -28,9 +30,20 @@ function FormIcon({ form }: { form: AudioOutput["form"] }) {
  * A sheet over the open notch listing the computer's audio outputs. Picking
  * one makes it Windows' default for every app.
  */
-export function AudioOutputPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function AudioOutputPanel({
+	open,
+	onClose,
+	volume,
+	onVolumeChange
+}: {
+	open: boolean;
+	onClose: () => void;
+	volume: number;
+	onVolumeChange: (volume: number) => void;
+}) {
 	const { t } = useTranslation();
 	const { outputs, select } = useAudioOutputs(open);
+	const { devices } = useConnectedDevices(open);
 
 	return (
 		<AnimatePresence>
@@ -48,8 +61,28 @@ export function AudioOutputPanel({ open, onClose }: { open: boolean; onClose: ()
 					}}
 					onWheel={(e) => e.stopPropagation()}
 				>
-					<div className="audio-output-list" role="listbox" aria-label={t("notch.audioOutput.title")}>
+					<div
+						className="audio-output-list"
+						role="listbox"
+						aria-label={t("notch.audioOutput.title")}
+					>
 						<span className="audio-output-title">{t("notch.audioOutput.title")}</span>
+						<div className="audio-output-volume" onClick={(e) => e.stopPropagation()}>
+							<VolumeLowIcon size={12} style={{ opacity: 0.6 }} />
+							<input
+								type="range"
+								min="0"
+								max="1"
+								step="0.01"
+								value={volume}
+								aria-label={t("notch.music.volume")}
+								style={{ "--fill": `${volume * 100}%` } as React.CSSProperties}
+								onChange={(e) => onVolumeChange(parseFloat(e.target.value))}
+								onPointerDown={(e) => e.stopPropagation()}
+							/>
+							<VolumeHighIcon size={12} style={{ opacity: 0.6 }} />
+							<span className="audio-output-volume-value">{Math.round(volume * 100)}%</span>
+						</div>
 						{outputs.length === 0 && (
 							<span className="audio-output-empty">{t("notch.audioOutput.empty")}</span>
 						)}
@@ -72,8 +105,15 @@ export function AudioOutputPanel({ open, onClose }: { open: boolean; onClose: ()
 								<span className="audio-output-icon">
 									<FormIcon form={o.form} />
 								</span>
-								<span className="audio-output-name">{o.name}</span>
-								{o.isDefault && <Check size={14} strokeWidth={2.25} className="audio-output-check" />}
+								<span className="audio-output-name" title={o.name}>
+									{shortOutputName(o.name)}
+								</span>
+								{batteryFor(o.name, devices) !== null && (
+									<span className="audio-output-battery">{batteryFor(o.name, devices)}%</span>
+								)}
+								{o.isDefault && (
+									<Check size={14} strokeWidth={2.25} className="audio-output-check" />
+								)}
 							</motion.button>
 						))}
 						<button

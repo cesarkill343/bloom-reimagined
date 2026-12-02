@@ -104,3 +104,53 @@
 .audio-output-more:hover {
 	opacity: 0.9;
 }
+
+.audio-output-volume {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 2px 8px 8px;
+	margin-bottom: 4px;
+	border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.light-mode .audio-output-volume {
+	border-bottom-color: rgba(0, 0, 0, 0.08);
+}
+
+.audio-output-volume input[type="range"] {
+	flex: 1;
+	height: 4px;
+	appearance: none;
+	border-radius: 999px;
+	background: linear-gradient(
+		to right,
+		var(--bloom-text, white) var(--fill, 50%),
+		rgba(127, 127, 127, 0.35) var(--fill, 50%)
+	);
+	cursor: pointer;
+}
+
+.audio-output-volume input[type="range"]::-webkit-slider-thumb {
+	appearance: none;
+	width: 12px;
+	height: 12px;
+	border-radius: 50%;
+	background: var(--bloom-text, white);
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.audio-output-volume-value {
+	min-width: 30px;
+	text-align: right;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	opacity: 0.6;
+}
+
+.audio-output-battery {
+	flex-shrink: 0;
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+	opacity: 0.6;
+}
