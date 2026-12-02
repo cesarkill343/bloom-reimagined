@@ -5,7 +5,9 @@
   width="72"
 />
 
-# Bloom
+# Bloom Reimagined
+
+**An unofficial, personal fork of [Bloom](https://github.com/little-systems/bloom)**
 
 <br/>
 
@@ -18,6 +20,24 @@
 </div>
 
 ---
+
+> [!NOTE]
+> This is a **modified version** of Bloom 3.10.2, changed by [Cesar](https://github.com/cesarkill343) since December 2026. It is not affiliated with or endorsed by the original authors. Please don't report problems with this fork to them.
+>
+> All the credit for Bloom itself goes to [SehajveerSingh2005 (sehaz)](https://github.com/SehajveerSingh2005), Dhanush Santosh and the [rest of its contributors](https://github.com/little-systems/bloom/graphs/contributors). The images and videos below show the original Bloom.
+
+## What's different in this fork
+
+- **Desktop corner** — show the desktop from the bottom-right corner, with a button or a hot corner.
+- **Audio output picker** — switch speakers or headphones from the notch, with volume and Bluetooth battery.
+- **Now playing** — the song in the notch with a scrolling LED-style ticker.
+- **Dock tray** — a menu with the apps from the Windows notification area, including their own right-click menus.
+- **Internet status** — an icon in the notch that shows whether you're really online.
+- **Small touches** — a back button in the player, a bigger clock, and battery settings hidden on PCs without one.
+
+---
+
+## The original Bloom
 
 Bloom makes your Windows desktop feel alive.
 
@@ -118,6 +138,8 @@ It's fast because it has to be.
 
 ## 🛡️ Microsoft Defender
 
+> This section is about the **official** Bloom executable. Microsoft has not reviewed builds of this fork.
+
 Some users may see a Microsoft Defender warning when installing Bloom.
 
 The executable was submitted directly to Microsoft for analysis. Microsoft reviewed the file and confirmed that it **does not meet their criteria for malware or potentially unwanted applications**, and **the detection has been removed**.
@@ -143,13 +165,14 @@ MpCmdRun.exe -SignatureUpdate
 
 ## Get It Running
 
-**Download** the latest build from [Releases](https://github.com/SehajveerSingh2005/bloom/releases/latest).
+This fork has no installer; build it from source. For the official app, see the [original releases](https://github.com/SehajveerSingh2005/bloom/releases/latest).
 
-Or build from source:
+> [!IMPORTANT]
+> Turn off automatic updates in this fork (`bloom-auto-update` = `"false"`). The updater still points to the official Bloom and would replace this version.
 
 ```bash
-git clone https://github.com/SehajveerSingh2005/bloom.git
-cd bloom
+git clone https://github.com/cesarkill343/bloom-reimagined.git
+cd bloom-reimagined
 bun install
 bun run tauri dev
 ```
@@ -158,7 +181,7 @@ You'll need [Rust](https://rustup.rs/) and [Bun](https://bun.sh/). That's it.
 
 ---
 
-## Contributing
+## Contributing to the original
 
 Bloom is open source.
 Found a bug? Open an issue.
@@ -167,11 +190,13 @@ Want to just say it's cool? A star goes a long way.
 
 ## Keep it blooming
 
+A message from Bloom's original author, whom this link supports:
+
 Bloom runs on spring physics. I run on coffee.
 
 [Buy me a coffee ↗](https://buymeacoffee.com/sehaz)
 
-Licensed under [GPLv3](LICENSE).
+Bloom and this modified version are licensed under [GPLv3](LICENSE).
 
 ---
 
