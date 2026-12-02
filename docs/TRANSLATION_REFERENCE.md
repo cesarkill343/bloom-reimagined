@@ -138,6 +138,11 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `settings.dock.adaptiveDesc` | Stretch to full width when a window is maximized |
 | `settings.dock.startIcon` | Start Menu Icon |
 | `settings.dock.startIconDesc` | Choose the dock start button icon |
+| `settings.dock.desktopCorner` | Desktop corner |
+| `settings.dock.desktopCornerDesc` | Show the desktop from the bottom-right corner of the screen |
+| `settings.dock.desktopCornerButton` | Button |
+| `settings.dock.desktopCornerHot` | Hot corner |
+| `settings.dock.desktopCornerOff` | Off |
 | `settings.dock.startIconCustom` | Custom icon |
 | `settings.dock.startIconReset` | Reset to default |
 | `settings.dock.iconBloom` | Bloom |
@@ -309,6 +314,14 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `notch.music.artAlt` | Art |
 | `notch.music.volume` | Volume |
 | `notch.music.audioOutput` | Audio Output |
+
+## Notch → Audio Output
+
+| Reference key | English text |
+| --- | --- |
+| `notch.audioOutput.title` | Audio output |
+| `notch.audioOutput.moreSettings` | More sound settings… |
+| `notch.audioOutput.empty` | No audio outputs |
 
 ## Notch → Calendar and timer
 
@@ -621,6 +634,7 @@ This page is generated from the [current English catalog](../src/i18n/locales/en
 | `ui.dock.appTrayMenu` | App tray menu |
 | `ui.dock.close` | Close |
 | `ui.dock.allWindows` | all windows |
+| `ui.dock.showDesktop` | Show desktop |
 | `ui.dock.window` | window |
 | `ui.dock.installedApps` | Installed Apps |
 | `ui.dock.powerOptions` | Power Options |

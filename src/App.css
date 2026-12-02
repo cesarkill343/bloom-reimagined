@@ -2616,3 +2616,25 @@ img {
 	font-size: 11px;
 	opacity: 0.6;
 }
+
+/* Opens the audio output picker from the Command Center volume row. */
+.cc-audio-output-btn {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	margin-left: auto;
+	padding: 2px;
+	border: none;
+	border-radius: 6px;
+	background: transparent;
+	color: inherit;
+	cursor: pointer;
+}
+
+.cc-audio-output-btn:hover {
+	background: rgba(255, 255, 255, 0.1);
+}
+
+.light-mode .cc-audio-output-btn:hover {
+	background: rgba(0, 0, 0, 0.08);
+}

@@ -10,6 +10,8 @@ import { useSettingsSync } from "./hooks/useSettingsSync";
 import { useOnboardingReveal } from "./hooks/useOnboardingReveal";
 import { reloadIfMirrorWasStale } from "./hooks/settingsMirror";
 import { dockOverlapSpan } from "./dockGeometry";
+import { parseDesktopCornerMode, type DesktopCornerMode } from "./desktopCorner";
+import { DesktopCornerButton } from "./components/DesktopCornerButton";
 
 import {
 	canMatchByProgram,
@@ -228,6 +230,9 @@ const Dock = memo(function Dock() {
 	const [systemVisible, setIsVisible] = useState(true);
 	const [shellInteraction, setShellInteraction] = useState(false);
 	const isVisible = systemVisible || shellInteraction;
+	const [desktopCornerMode, setDesktopCornerMode] = useState<DesktopCornerMode>(() =>
+		parseDesktopCornerMode(localStorage.getItem("bloom-desktop-corner"))
+	);
 	const [showAddPopup, setShowAddPopup] = useState(false);
 	const [nativeMenuOpen, setNativeMenuOpen] = useState(false);
 	const [contextMenu, setContextMenu] = useState<{
@@ -518,6 +523,7 @@ const Dock = memo(function Dock() {
 
 	useSettingsSync({
 		"bloom-dock-mode": setDockMode,
+		"bloom-desktop-corner": (v: unknown) => setDesktopCornerMode(parseDesktopCornerMode(v)),
 		"bloom-dock-preview-enabled": setDockPreviewEnabled,
 		"bloom-dock-show-background-apps": { set: setDockShowBackgroundApps, defaultValue: true },
 		"bloom-edge-shine-enabled": setEdgeShineEnabled,
@@ -1349,6 +1355,7 @@ const Dock = memo(function Dock() {
 
 	return (
 		<div className={`dock-container ${isDragging ? "dragging" : ""}`} onClick={closeMenu}>
+			{desktopCornerMode === "button" && systemVisible && !isHidden && <DesktopCornerButton scale={scale} />}
 			<div
 				style={{
 					width: "100%",

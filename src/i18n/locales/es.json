@@ -100,6 +100,11 @@
 			"adaptiveDesc": "Ocupar todo el ancho cuando una ventana está maximizada",
 			"startIcon": "Ícono del menú Inicio",
 			"startIconDesc": "Elige el ícono del botón Inicio del dock",
+			"desktopCorner": "Esquina del escritorio",
+			"desktopCornerDesc": "Muestra el escritorio desde la esquina inferior derecha de la pantalla",
+			"desktopCornerButton": "Botón",
+			"desktopCornerHot": "Esquina caliente",
+			"desktopCornerOff": "Desactivado",
 			"startIconCustom": "Ícono personalizado",
 			"startIconReset": "Restablecer predeterminado",
 			"iconBloom": "Bloom",
@@ -235,6 +240,11 @@
 			"artAlt": "Portada",
 			"volume": "Volumen",
 			"audioOutput": "Salida de audio"
+		},
+		"audioOutput": {
+			"title": "Salida de audio",
+			"moreSettings": "Más ajustes de sonido…",
+			"empty": "No hay salidas de audio"
 		},
 		"calendar": {
 			"start": "Iniciar",
@@ -511,6 +521,7 @@
 			"appTrayMenu": "Menú de bandeja de la app",
 			"close": "Cerrar",
 			"allWindows": "todas las ventanas",
+			"showDesktop": "Mostrar escritorio",
 			"window": "ventana",
 			"powerOptions": "Opciones de energía",
 			"deviceManager": "Administrador de dispositivos",

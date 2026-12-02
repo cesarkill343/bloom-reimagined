@@ -315,6 +315,8 @@ function SettingsApp() {
 							dockEnabled={settings.dockEnabled}
 							toggleDock={settings.toggleDock}
 							dockMode={settings.dockMode}
+							desktopCorner={settings.desktopCorner}
+							setDesktopCornerValue={settings.setDesktopCornerValue}
 							setDockModeValue={settings.setDockModeValue}
 							dockEdgeDelay={settings.dockEdgeDelay}
 							handleDockEdgeDelayChange={settings.handleDockEdgeDelayChange}

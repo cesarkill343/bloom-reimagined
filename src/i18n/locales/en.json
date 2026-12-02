@@ -100,6 +100,11 @@
 			"adaptiveDesc": "Stretch to full width when a window is maximized",
 			"startIcon": "Start Menu Icon",
 			"startIconDesc": "Choose the dock start button icon",
+			"desktopCorner": "Desktop corner",
+			"desktopCornerDesc": "Show the desktop from the bottom-right corner of the screen",
+			"desktopCornerButton": "Button",
+			"desktopCornerHot": "Hot corner",
+			"desktopCornerOff": "Off",
 			"startIconCustom": "Custom icon",
 			"startIconReset": "Reset to default",
 			"iconBloom": "Bloom",
@@ -236,6 +241,11 @@
 			"artAlt": "Art",
 			"volume": "Volume",
 			"audioOutput": "Audio Output"
+		},
+		"audioOutput": {
+			"title": "Audio output",
+			"moreSettings": "More sound settings…",
+			"empty": "No audio outputs"
 		},
 		"calendar": {
 			"start": "Start",
@@ -512,6 +522,7 @@
 			"appTrayMenu": "App tray menu",
 			"close": "Close",
 			"allWindows": "all windows",
+			"showDesktop": "Show desktop",
 			"window": "window",
 			"installedApps": "Installed Apps",
 			"powerOptions": "Power Options",

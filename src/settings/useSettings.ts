@@ -9,6 +9,7 @@ import {
 } from "../i18n";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { parseDesktopCornerMode, type DesktopCornerMode } from "../desktopCorner";
 import { listen, emit } from "@tauri-apps/api/event";
 import { enable, disable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { getVersion } from "@tauri-apps/api/app";
@@ -160,6 +161,9 @@ export function useSettings() {
 	const [dockExtrasCustomFolders, setDockExtrasCustomFolders] = useState(
 		() => localStorage.getItem("bloom-dock-extras-custom-folders") || "[]"
 	);
+	const [desktopCorner, setDesktopCorner] = useState<DesktopCornerMode>(() =>
+		parseDesktopCornerMode(localStorage.getItem("bloom-desktop-corner"))
+	);
 	const [dockMode, setDockMode] = useState(() => {
 		// "smart" is the fresh-install default — keep in step with App.tsx,
 		// Dock.tsx, and the backend fallback in commands.rs.
@@ -285,6 +289,7 @@ export function useSettings() {
 			apply(getVal("bloom-notch-edge-delay"), setNotchEdgeDelay, parseInt);
 			apply(getVal("bloom-dock-mode"), setDockMode, (v) => (v === "auto-hide" ? "smart" : v));
 			apply(getVal("bloom-dock-edge-delay"), setDockEdgeDelay, parseInt);
+			apply(getVal("bloom-desktop-corner"), setDesktopCorner, parseDesktopCornerMode);
 
 			const savedCity = getVal("bloom-weather-city");
 			if (savedCity) setCityName(savedCity);
@@ -412,6 +417,7 @@ export function useSettings() {
 		"bloom-agent-alerts-enabled": setAgentAlertsEnabled,
 		"bloom-dock-mode": setDockMode,
 		"bloom-dock-edge-delay": setDockEdgeDelay,
+		"bloom-desktop-corner": (v: unknown) => setDesktopCorner(parseDesktopCornerMode(v)),
 		"bloom-notch-mode": setNotchMode,
 		"bloom-notch-edge-delay": setNotchEdgeDelay,
 		"bloom-dock-enabled": setDockEnabled,
@@ -859,6 +865,11 @@ export function useSettings() {
 		saveSetting("bloom-dock-mode", newMode);
 	};
 
+	const setDesktopCornerValue = (mode: DesktopCornerMode) => {
+		setDesktopCorner(mode);
+		saveSetting("bloom-desktop-corner", mode);
+	};
+
 	const setNotchModeValue = (newMode: string) => {
 		setNotchMode(newMode);
 		saveSetting("bloom-notch-mode", newMode);
@@ -1133,6 +1144,8 @@ export function useSettings() {
 		toggleDock,
 		dockMode,
 		setDockModeValue,
+		desktopCorner,
+		setDesktopCornerValue,
 		dockEdgeDelay,
 		handleDockEdgeDelayChange,
 		dockPreviewEnabled,

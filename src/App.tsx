@@ -44,6 +44,7 @@ import type { BudLevel, BudsBattery } from "./devices/connectedDevices";
 import { ConnectedDevicesPanel } from "./components/ConnectedDevicesPanel";
 import { Calendar, calendarRows } from "./components/Calendar";
 import { useConnectedDevices } from "./hooks/useConnectedDevices";
+import { AudioOutputPanel } from "./components/AudioOutputPanel";
 import { isWiredAudio, usbArtFor, usbDisplayName, type UsbIdentity } from "./devices/usbArtFor";
 import type { DeviceArtKey } from "./devices/art";
 import {
@@ -838,6 +839,11 @@ function App() {
 	const [isVisible, setIsVisible] = useState(true);
 	const [isImpacted, setIsImpacted] = useState(false);
 	const [isExpanded, setIsExpanded] = useState(false);
+	const [audioPickerOpen, setAudioPickerOpen] = useState(false);
+	// The picker belongs to the open notch; it never reopens on its own.
+	useEffect(() => {
+		if (!isExpanded) setAudioPickerOpen(false);
+	}, [isExpanded]);
 	const [startupAnimating, setStartupAnimating] = useState(false);
 	const [bloomMode, setBloomMode] = useState<BloomMode>("status");
 	const agentAlerts = useAgentAlerts(
@@ -3388,6 +3394,7 @@ function App() {
 									borderRadius: "inherit"
 								}}
 							>
+								<AudioOutputPanel open={audioPickerOpen} onClose={() => setAudioPickerOpen(false)} />
 								{/* Faster Waiting Transition Area */}
 								<AnimatePresence mode="wait">
 									{isOpen && isMusicMode && !isCalendarMode ? (
@@ -3408,6 +3415,7 @@ function App() {
 													volume={displayVolume}
 													volumeExpanded={compactVolumeExpanded}
 													onVolumeExpandedChange={setCompactVolumeExpanded}
+													onOpenAudioOutputs={() => setAudioPickerOpen((v) => !v)}
 													onTogglePlayPause={togglePlayPause}
 													onVolumeChange={handleVolumeChange}
 													prevFront={prevFront}
@@ -3495,7 +3503,7 @@ function App() {
 																	className="classic-audio-output-btn"
 																	onClick={(e) => {
 																		e.stopPropagation();
-																		invoke("open_sound_settings").catch(() => {});
+																		setAudioPickerOpen((v) => !v);
 																	}}
 																	whileTap={{ scale: 0.9 }}
 																	title={t("notch.music.audioOutput")}
@@ -4229,6 +4237,18 @@ function App() {
 															<CommandVolumeIcon />
 														</button>
 														<span>{t("notch.music.volume")}</span>
+														<button
+															type="button"
+															className="cc-audio-output-btn"
+															onClick={(e) => {
+																e.stopPropagation();
+																setAudioPickerOpen((v) => !v);
+															}}
+															aria-label={t("notch.music.audioOutput")}
+															title={t("notch.music.audioOutput")}
+														>
+															<HeadphonesIcon size={13} />
+														</button>
 													</div>
 													<div className="cc-classic-slider-track">
 														<input

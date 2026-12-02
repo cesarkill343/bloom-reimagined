@@ -2807,6 +2807,28 @@ fn update_dock_interaction(
     now: i64,
     fg_fs: bool,
 ) {
+    // Before the fullscreen bail-out, so a fullscreen app restarts the hot
+    // corner's dwell instead of leaving a stale one to fire on exit.
+    let corner_mode = crate::desktop_corner::mode(app_handle);
+    if let (Some(pos), Some(size)) = (
+        MH_CACHED_MON_POS.lock().ok().and_then(|g| *g),
+        MH_CACHED_MON_SIZE.lock().ok().and_then(|g| *g),
+    ) {
+        let mon_scale = app_handle
+            .get_webview_window("dock")
+            .and_then(|w| w.scale_factor().ok())
+            .unwrap_or(1.0);
+        crate::desktop_corner::track_hot_corner(
+            corner_mode,
+            (cursor.x, cursor.y),
+            pos,
+            (size.0 as i32, size.1 as i32),
+            mon_scale,
+            fg_fs,
+            now,
+        );
+    }
+
     if fg_fs && !DOCK_SHELL_INTERACTION.load(Ordering::Relaxed) {
         // Fullscreen foreground app or capture overlay: the dock must not
         // intercept input (e.g. a Snipping Tool selection ending at the
@@ -2887,6 +2909,17 @@ fn update_dock_interaction(
                     }
                     dock_span = Some((rx, rx + rw));
                 }
+            }
+
+            if !is_click_interactive
+                && corner_mode == crate::desktop_corner::CornerMode::Button
+                && crate::desktop_corner::button_hit(
+                    (cursor.x, cursor.y),
+                    (win_pos.x, win_pos.y),
+                    crate::state::webview_scale("dock", dock_win.scale_factor().unwrap_or(1.0)),
+                )
+            {
+                is_click_interactive = true;
             }
 
             if !is_click_interactive && MENU_IS_OPEN.load(Ordering::Relaxed) {

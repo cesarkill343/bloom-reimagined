@@ -791,3 +791,36 @@ body {
 	background: #888;
 	box-shadow: none;
 }
+
+/* Show-desktop sliver in the bottom-right corner (bloom-desktop-corner). */
+.desktop-corner-btn {
+	position: fixed;
+	right: 0;
+	bottom: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 0;
+	border: none;
+	overflow: hidden;
+	cursor: pointer;
+	pointer-events: auto;
+	color: var(--bloom-text, white);
+	background: var(--bloom-bg, rgba(0, 0, 0, 0.8));
+	box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.12) inset;
+	z-index: 5;
+}
+
+.desktop-corner-btn.is-open {
+	box-shadow:
+		0 0 0 1px rgba(255, 255, 255, 0.18) inset,
+		0 6px 18px rgba(0, 0, 0, 0.35);
+}
+
+.desktop-corner-icon {
+	display: flex;
+}
+
+.light-mode .desktop-corner-btn {
+	box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12) inset;
+}

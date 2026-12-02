@@ -1,10 +1,12 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod agent_alerts;
+mod audio_output;
 mod battery;
 mod bluetooth;
 mod buds;
 mod commands;
+mod desktop_corner;
 mod diagnostics;
 mod dock_extras;
 mod i18n;
@@ -127,6 +129,10 @@ fn main() {
             close_settings_window,
             open_wifi_settings,
             open_sound_settings,
+            desktop_corner::toggle_desktop,
+            desktop_corner::update_desktop_corner_rect,
+            audio_output::list_audio_outputs,
+            audio_output::set_default_audio_output,
             open_notification_center,
             open_system_tray,
             set_ignore_cursor_events,
@@ -402,6 +408,7 @@ fn main() {
             bluetooth::setup_bluetooth_notifications(app.handle().clone());
             usb::setup_usb_notifications(app.handle().clone());
             jack::setup_jack_notifications(app.handle().clone());
+            audio_output::setup_audio_output_notifications(app.handle().clone());
 
             // Listen for second-instance signal to open settings
             if let Some(&h_event) = SINGLE_INSTANCE_EVENT_HANDLE.get() {

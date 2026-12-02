@@ -22,6 +22,7 @@ import {
 	Plus,
 	X
 } from "lucide-react";
+import type { DesktopCornerMode } from "../desktopCorner";
 import { SettingRow } from "./SettingRow";
 import {
 	KNOWN_FOLDER_OPTIONS,
@@ -108,6 +109,8 @@ interface DockTabProps {
 	toggleDock: () => void;
 	dockMode: string;
 	setDockModeValue: (mode: string) => void;
+	desktopCorner: DesktopCornerMode;
+	setDesktopCornerValue: (mode: DesktopCornerMode) => void;
 	dockEdgeDelay: number;
 	handleDockEdgeDelayChange: (val: number) => void;
 	dockPreviewEnabled: boolean;
@@ -146,6 +149,8 @@ export function DockTab({
 	toggleDock,
 	dockMode,
 	setDockModeValue,
+	desktopCorner,
+	setDesktopCornerValue,
 	dockEdgeDelay,
 	handleDockEdgeDelayChange,
 	dockPreviewEnabled,
@@ -223,6 +228,23 @@ export function DockTab({
 								<option value="fixed">{t("common.behavior.fixed")}</option>
 								<option value="smart">{t("common.behavior.smart")}</option>
 								<option value="peek">{t("common.behavior.peek")}</option>
+							</select>
+						</SettingRow>
+
+						<SettingRow
+							previewId="desktop-corner"
+							icon={Monitor}
+							label={t("settings.dock.desktopCorner")}
+							desc={t("settings.dock.desktopCornerDesc")}
+						>
+							<select
+								className="settings-select"
+								value={desktopCorner}
+								onChange={(e) => setDesktopCornerValue(e.target.value as DesktopCornerMode)}
+							>
+								<option value="button">{t("settings.dock.desktopCornerButton")}</option>
+								<option value="hotcorner">{t("settings.dock.desktopCornerHot")}</option>
+								<option value="off">{t("settings.dock.desktopCornerOff")}</option>
 							</select>
 						</SettingRow>
 

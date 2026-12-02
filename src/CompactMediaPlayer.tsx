@@ -35,6 +35,7 @@ interface CompactMediaPlayerProps {
 	volume: number;
 	volumeExpanded: boolean;
 	onVolumeExpandedChange: (expanded: boolean) => void;
+	onOpenAudioOutputs: () => void;
 	onTogglePlayPause: () => void;
 	onVolumeChange: (vol: number) => void;
 	prevFront: ReturnType<typeof useAnimation>;
@@ -118,6 +119,7 @@ export function CompactMediaPlayer({
 	volume,
 	volumeExpanded,
 	onVolumeExpandedChange,
+	onOpenAudioOutputs,
 	onTogglePlayPause,
 	onVolumeChange,
 	prevFront,
@@ -341,7 +343,7 @@ export function CompactMediaPlayer({
 					className="cmp-btn cmp-btn-side"
 					onClick={(e) => {
 						e.stopPropagation();
-						invoke("open_sound_settings").catch(() => {});
+						onOpenAudioOutputs();
 					}}
 					whileTap={{ scale: 0.9 }}
 					title={t("notch.music.audioOutput")}
